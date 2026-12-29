@@ -96,11 +96,7 @@ async function requestTake(body) {
 async function performanceSettings() {
   const el = document.createElement("section");
   el.id = "perf";
-  $(".preferences").insertBefore(
-    el,
-    $("#autoplay").parentElement.previousElementSibling,
-  );
-
+  $("#prefEngine").append(el);
   try {
     const s = await api("status"),
       g = s.gpu || {},

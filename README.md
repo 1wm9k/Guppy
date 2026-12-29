@@ -13,9 +13,9 @@ Speech generation runs on your computer. Once the runtime and weights are in pla
 
 ![Writing a two-speaker dialogue with voice cues in Guppy](demo.gif)
 
-## Quick start · v1.2.0
+## Quick start · v1.2.1
 
-**[Download Guppy-x64.zip](https://github.com/1wm9k/Guppy/releases/download/v1.2.0/Guppy-x64.zip)** · about 198 KB · [Release notes](https://github.com/1wm9k/Guppy/releases/tag/v1.2.0)
+**[Download Guppy-x64.zip](https://github.com/1wm9k/Guppy/releases/download/v1.2.1/Guppy-x64.zip)** · about 199 KB · [Release notes](https://github.com/1wm9k/Guppy/releases/tag/v1.2.1)
 
 One ZIP works on both platforms. It includes the editor, local server and launchers. Choose **Guppy-x64.zip** under Assets. GitHub’s automatic source archives require a separate build step.
 
@@ -53,7 +53,7 @@ Q3_K_S was tested on Windows with an RTX 3060 (12 GB VRAM) and 32 GB of RAM. On 
 
 ### Performance
 
-Open **Settings → Performance** to change CPU threads, expert placement and engine options. Apply reloads the model. The speed test warms up two CPU thread counts, measures two takes each and keeps the lower average real-time factor (RTF). Allow several minutes for model reloads. Test clips stay out of history.
+Open **Settings → Model & performance** to change CPU threads, expert placement and engine options. Apply reloads the model. The speed test warms up two CPU thread counts, measures two takes each and keeps the lower average real-time factor (RTF). Allow several minutes for model reloads. Test clips stay out of history.
 
 - Each new take shows synthesis time and RTF. An RTF of 1.5 means six seconds of processing for four seconds of audio.
 - Offline mode reuses the most recent prompt for repeat takes by default. Reference prefix reuse and CUDA performance mode may change output even with a fixed seed. Codec overlap is optional.
@@ -67,7 +67,7 @@ Open **Settings → Performance** to change CPU threads, expert placement and en
 ## Recording a scene
 
 1. **Create a voice.** Describe the voice and generate a sample, or import a reference WAV with its transcript. Before saving, check that the transcript matches what you hear. You can also save a generated take as a voice.
-2. **Assign speakers.** Choose a library voice for each dialogue block. **Alt+Enter** adds a speaker. A scene is sent as one request with ordered references. The protocol allows up to 16 distinct voices, but references share the context window with the script. Generate long scenes one line at a time if needed.
+2. **Assign speakers.** Choose a library voice for each dialogue block. **Alt+Enter** adds a speaker. Use up to 16 distinct voices. By default, each change of speaker starts a separate synthesis request with only that speaker’s reference. Guppy joins the turns into one take. This limits voice blending but resets conversational context at each speaker change. Switch **Parameters → Single pass** on for shared context across the entire dialogue, with a higher risk of voice blending.
 3. **Direct the performance.** Type `/` at the beginning of a word, search by mood or synonym, and press Enter. Star frequently used tags or create a named cue such as `[trying not to laugh]`. Custom cues insert editable instructions into the script. The model may interpret them differently on each take.
 4. **Organize scripts.** Click the workspace name to create, rename or switch projects. Each keeps its own text, voice assignments, sampling parameters, seed and selected takes. Your old draft becomes the first workspace. Drag a grip or focus it and press **Alt+↑/↓** to move a line. Collapse the panels from the header.
 5. **Generate and compare.** Press **Ctrl+Enter** to generate 1–8 takes. Stop after the current take or let the batch finish. Reloading the page interrupts the queue. Completed takes remain in History. Each queued task uses a snapshot of the workspace at submission. You can edit other lines and queue more tasks in this tab. The queue badge shows progress and failures.
@@ -79,7 +79,7 @@ Open **Settings → Performance** to change CPU threads, expert placement and en
 
 The speech editor and voice designer share the same controls. Defaults are temperature 1, top P 0.9, top K 4097 and a limit of 1024 frames per segment.
 
-Leave the seed blank for random takes. With a fixed seed, each subsequent take increments it by one. Save a named preset to reuse settings, or save under the same name to update it. The take count is separate. Reset restores defaults and clears the seed. History stores the settings for each take. Older takes without saved settings use the defaults.
+Leave the seed blank for random takes. With a fixed seed, each subsequent take increments it by one. Save a named preset to reuse settings, or save under the same name to update it. Presets include the take count and dialogue mode. Older presets keep your current choices for both until you save them again. Reset restores sampling defaults and clears the seed. History stores the settings for each take. Older takes without saved settings use the defaults.
 
 ### Preferences and backups
 

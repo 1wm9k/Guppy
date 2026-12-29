@@ -157,12 +157,12 @@ function extraSettings() {
   const box = $(".preferences");
   box.insertAdjacentHTML(
     "beforeend",
-    `<h2>${tr("Воспроизведение", "Playback")}</h2>
+    `<section id="prefAudio"><h2>${tr("Воспроизведение", "Playback")}</h2>
  <label>${tr("Автоматически слушать новые дубли", "Autoplay new takes")}<input id="autoplay" type="checkbox"></label>
- <h2>${tr("Экспорт по умолчанию", "Export defaults")}</h2>${audioFields()}
- <h2>${tr("Горячие клавиши", "Shortcuts")}</h2>
+ <h2>${tr("Экспорт по умолчанию", "Export defaults")}</h2>${audioFields()}</section>
+ <section id="prefKeys"><h2>${tr("Горячие клавиши", "Shortcuts")}</h2>
  <small>${tr("Нажмите на сочетание и введите новое с Ctrl, Alt или ⌘. Esc отменяет ввод.", "Click a shortcut and press a new combination with Ctrl, Alt or ⌘. Esc cancels.")}</small>
- <div id="shortcuts"></div><button id="resetKeys">${tr("Вернуть стандартные сочетания", "Reset shortcuts")}</button>`,
+ <div id="shortcuts"></div><button id="resetKeys">${tr("Вернуть стандартные сочетания", "Reset shortcuts")}</button></section>`,
   );
   audioInputs(prefs, savePrefs);
   $("#autoplay").checked = prefs.autoplay;
@@ -225,6 +225,37 @@ function presets(panel, refresh) {
  <button id="deletePreset" title="${tr("Удалить пресет", "Delete preset")}">${icon("trash-2")}</button>
  <span class="grow"></span><label>${tr("Дубли", "Takes")}<select title="${tr("При заданном Seed каждый следующий дубль прибавляет 1", "A fixed seed increments by one per take")}" id="takeCount">${Array.from({ length: 8 }, (_, i) => "<option>" + (i + 1) + "</option>").join("")}</select></label></div>`,
   );
+  let updateMode;
+  if (!panel.closest(".designer")) {
+    $(".presetBar").insertAdjacentHTML(
+      "beforeend",
+      `<div class="dialogMode" role="group" aria-label="${tr("Режим диалога", "Dialogue mode")}" aria-describedby="modeHint">
+        <button type="button" id="stitch">${tr("Склейка", "Stitch")}</button>
+        <button type="button" id="singlePass">${tr("За один проход", "Single pass")}</button>
+      </div>
+      <small id="modeHint"></small>`,
+    );
+    updateMode = () => {
+      $("#singlePass").setAttribute("aria-pressed", String(!!prefs.singlePass));
+      $("#stitch").setAttribute("aria-pressed", String(!prefs.singlePass));
+      $("#modeHint").textContent = prefs.singlePass
+        ? tr(
+            "Весь диалог в одном запросе. Голоса могут смешиваться.",
+            "One request for the whole dialogue. Voices may blend.",
+          )
+        : tr(
+            "При смене голоса реплики генерируются отдельно и соединяются в один дубль.",
+            "Each voice change starts a new segment. Segments are joined into one take.",
+          );
+    };
+    for (const button of panel.querySelectorAll(".dialogMode button")) {
+      button.onclick = () => {
+        prefs.singlePass = button.id === "singlePass";
+        savePrefs();
+        sync();
+      };
+    }
+  }
   const list = $("#preset");
   function draw() {
     list.innerHTML =
@@ -237,11 +268,16 @@ function presets(panel, refresh) {
     sync();
   }
   function sync() {
-    const index = prefs.presets.findIndex(
-      (p) =>
-        p.seed === String(seed) &&
-        Object.keys(defaults).every((k) => p.sampling[k] === sampling[k]),
-    );
+    updateMode?.();
+    const matches = (p) =>
+      (p.count == null || p.count === prefs.count) &&
+      (p.singlePass == null || p.singlePass === !!prefs.singlePass) &&
+      p.seed === String(seed) &&
+      Object.keys(defaults).every((k) => p.sampling[k] === sampling[k]);
+    const index =
+      list.value !== "" && matches(prefs.presets[list.value])
+        ? Number(list.value)
+        : prefs.presets.findIndex(matches);
     list.value = index < 0 ? "" : String(index);
     $("#deletePreset").disabled = index < 0;
   }
@@ -250,6 +286,11 @@ function presets(panel, refresh) {
     if (!preset) return sync();
     sampling = { ...preset.sampling };
     seed = preset.seed;
+    prefs.count = preset.count ?? prefs.count;
+    prefs.singlePass = preset.singlePass ?? !!prefs.singlePass;
+    $("#takeCount").value = prefs.count;
+    savePrefs();
+    goState();
     $("#seed").value = seed;
     for (const key of Object.keys(defaults))
       $("#" + key).value = $("#" + key + "Range").value = sampling[key];
@@ -260,7 +301,7 @@ function presets(panel, refresh) {
     if (!$("#seed").validity.valid) return $("#seed").reportValidity();
     modal(
       tr("Сохранить пресет", "Save preset"),
-      `<form><input id="presetName" required maxlength="60" placeholder="${tr("Название", "Name")}"><small>${tr("Сохраняются параметры генерации и Seed. Пустой Seed оставляет выбор случайным.", "Includes sampling settings and seed. Leave the seed empty to randomize.")}</small><button class="primary">${tr("Сохранить", "Save")}</button></form>`,
+      `<form><input id="presetName" required maxlength="60" placeholder="${tr("Название", "Name")}"><small>${tr("Сохраняются параметры генерации, Seed, число дублей и режим диалога. Пустой Seed оставляет выбор случайным.", "Includes sampling settings, seed, take count and dialogue mode. Leave the seed empty to randomize.")}</small><button class="primary">${tr("Сохранить", "Save")}</button></form>`,
     );
     $("dialog form").onsubmit = (e) => {
       e.preventDefault();
@@ -268,7 +309,13 @@ function presets(panel, refresh) {
       if (!name) return;
       const i = prefs.presets.findIndex((p) => normal(p.name) === normal(name));
       if (i >= 0 && !confirm(tr("Заменить пресет?", "Replace preset?"))) return;
-      const item = { name, sampling: { ...sampling }, seed: String(seed) };
+      const item = {
+        name,
+        sampling: { ...sampling },
+        seed: String(seed),
+        count: prefs.count,
+        singlePass: !!prefs.singlePass,
+      };
       if (i >= 0) prefs.presets.splice(i, 1);
       prefs.presets.unshift(item);
       savePrefs();
@@ -286,6 +333,7 @@ function presets(panel, refresh) {
   $("#takeCount").value = prefs.count;
   $("#takeCount").onchange = (e) => {
     prefs.count = Number(e.target.value);
+    sync();
     savePrefs();
     goState();
   };
@@ -484,6 +532,9 @@ function runBatch(chosen, designMode, retry) {
     body: structuredClone({
       description: retry ? retry.description : designMode ? desc : "",
       lines: chosen,
+      singlePass: retry
+        ? (retry.singlePass ?? !!prefs.singlePass)
+        : !!prefs.singlePass,
       sampling: retry ? retry.sampling : sampling,
     }),
   });

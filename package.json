@@ -1,6 +1,6 @@
 {
   "name": "guppy",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Local voice studio for Drama 3 and audio.cpp",
   "scripts": {
     "start": "node server.mjs"

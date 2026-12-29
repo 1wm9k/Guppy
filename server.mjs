@@ -109,19 +109,30 @@ async function render(body, emit, trial = false) {
   if (keys.length > 16) throw Error("Максимум 16 голосов");
   if (keys.length > 1 && keys.includes(""))
     throw Error("Для диалога с референсами выберите голос в каждой реплике");
-  const refs = keys.filter(Boolean).map((id, i) => ({
-    text: "<|speaker:" + i + "|> " + read("voices", id).text,
-    audio_path: file("voices", id, "wav"),
-  }));
-  const input =
-    (description ? "[" + description + "] " : "") +
-    lines
-      .map(
-        (l) =>
-          (refs.length ? "<|speaker:" + keys.indexOf(l.voice) + "|> " : "") +
-          l.text,
-      )
-      .join("\n");
+  const singlePass = body.singlePass === true;
+  const turns = [];
+  for (const line of lines) {
+    if (!turns.length || (!singlePass && turns.at(-1)[0].voice !== line.voice))
+      turns.push([]);
+    turns.at(-1).push(line);
+  }
+  const requests = turns.map((turn) => {
+    const ids = [...new Set(turn.map((l) => l.voice))].filter(Boolean);
+    const tag = (id) => (id ? "<|speaker:" + ids.indexOf(id) + "|> " : "");
+    const input =
+      (description ? "[" + description + "] " : "") +
+      turn.map((l) => tag(l.voice) + l.text).join("\n");
+    const refs = ids.map((id) => ({
+      text: tag(id) + read("voices", id).text,
+      audio_path: file("voices", id, "wav"),
+    }));
+    return {
+      input,
+      options: refs.length
+        ? { multi_reference_cond: JSON.stringify(refs) }
+        : {},
+    };
+  });
   const seed = body.seed == null ? randomInt(2147483647) : Number(body.seed);
   if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647)
     throw Error("Seed от 0 до 2147483647");
@@ -142,9 +153,69 @@ async function render(body, emit, trial = false) {
       throw Error(key + " ∈ [" + min + ", " + max + "]");
     sampling[key] = value;
   }
-  const options = refs.length
-    ? { multi_reference_cond: JSON.stringify(refs) }
-    : {};
+  const parts = [];
+  let sampleRate;
+  for (const request of requests) {
+    const part = await synthesize(request, seed, sampling, stream, emit);
+    if (requests.length === 1) {
+      parts.push(part);
+      break;
+    }
+    const { rate, pcm } = turnAudio(part);
+    sampleRate ??= rate;
+    if (rate !== sampleRate) throw Error("Inconsistent dialogue sample rate");
+    parts.push(pcm);
+  }
+  const wav =
+    parts.length === 1 ? parts[0] : pcmWave(Buffer.concat(parts), sampleRate);
+  const elapsed = (performance.now() - started) / 1000;
+  const offset = wav.indexOf("data", 36);
+  if (offset < 0 || offset + 8 > wav.length || !wav.readUInt32LE(28))
+    throw Error("Invalid WAV");
+  const duration =
+    Math.min(wav.length - offset - 8, wav.readUInt32LE(offset + 4)) /
+    wav.readUInt32LE(28);
+  if (!duration) throw Error("Empty WAV");
+  const metrics = { elapsed, duration, rtf: elapsed / duration };
+  if (trial) return metrics;
+  const id = randomUUID();
+  fs.writeFileSync(file("takes", id, "wav"), wav);
+  return save("takes", {
+    metrics,
+    singlePass,
+    id,
+    time: Date.now(),
+    description,
+    lines,
+    seed,
+    sampling,
+  });
+}
+
+function turnAudio(wav) {
+  if (wav.toString("ascii", 8, 12) !== "WAVE") throw Error("Invalid WAV");
+  let rate;
+  for (let i = 12; i + 8 <= wav.length;) {
+    const name = wav.toString("ascii", i, i + 4),
+      size = wav.readUInt32LE(i + 4);
+    i += 8;
+    if (i + size > wav.length) break;
+    if (
+      name === "fmt " &&
+      size >= 16 &&
+      wav.readUInt16LE(i) === 1 &&
+      wav.readUInt16LE(i + 2) === 1 &&
+      wav.readUInt16LE(i + 14) === 16
+    )
+      rate = wav.readUInt32LE(i + 4);
+    if (name === "data" && rate && size && size % 2 === 0)
+      return { rate, pcm: wav.subarray(i, i + size) };
+    i += size + (size % 2);
+  }
+  throw Error("Expected mono PCM16 dialogue audio");
+}
+
+async function synthesize({ input, options }, seed, sampling, stream, emit) {
   const r = await fetch(base + "/v1/audio/speech", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -174,27 +245,7 @@ async function render(body, emit, trial = false) {
   } else wav = Buffer.from(await r.arrayBuffer());
   if (wav.length < 100 || wav.toString("ascii", 0, 4) !== "RIFF")
     throw Error("Сервер не вернул WAV");
-  const elapsed = (performance.now() - started) / 1000;
-  const offset = wav.indexOf("data", 36);
-  if (offset < 0 || offset + 8 > wav.length || !wav.readUInt32LE(28))
-    throw Error("Invalid WAV");
-  const duration =
-    Math.min(wav.length - offset - 8, wav.readUInt32LE(offset + 4)) /
-    wav.readUInt32LE(28);
-  if (!duration) throw Error("Empty WAV");
-  const metrics = { elapsed, duration, rtf: elapsed / duration };
-  if (trial) return metrics;
-  const id = randomUUID();
-  fs.writeFileSync(file("takes", id, "wav"), wav);
-  return save("takes", {
-    metrics,
-    id,
-    time: Date.now(),
-    description,
-    lines,
-    seed,
-    sampling,
-  });
+  return wav;
 }
 
 async function exportAudio({ id, format, speed, normalize }, res) {

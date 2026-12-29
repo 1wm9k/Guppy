@@ -949,8 +949,15 @@ function changeLanguage() {
 window.addEventListener("languagechange", () => {
   if (language() !== locale && !dlg.open) changeLanguage();
 });
+let settingsSection = "prefUI";
 function settings() {
-  ws.innerHTML = `<div class="scroll full"><div class="preferences"><h2>${tr("Интерфейс", "Interface")}</h2>
+  const sections = [
+    ["prefUI", tr("Интерфейс", "Interface")],
+    ["prefEngine", tr("Модель и скорость", "Model & performance")],
+    ["prefAudio", tr("Звук и экспорт", "Audio & export")],
+    ["prefKeys", tr("Горячие клавиши", "Shortcuts")],
+  ];
+  ws.innerHTML = `<div class="scroll full"><div class="preferences"><div role="group" class="prefNav">${sections.map(([id, label]) => `<button aria-controls="${id}">${label}</button>`).join("")}</div><section id="prefUI"><h2>${tr("Интерфейс", "Interface")}</h2>
  <label>${tr("Тема", "Theme")}<select id="theme">
  <option value="auto">${tr("Как в системе", "System")}</option>
  <option value="light">${tr("Светлая", "Light")}</option>
@@ -961,7 +968,7 @@ function settings() {
  <option value="ru">Русский</option>
  <option value="en">English</option>
  </select></label>
- </div></div>`;
+ </section><section id="prefEngine"></section></div></div>`;
   extraSettings();
   performanceSettings();
   const row = document.createElement("label");
@@ -971,7 +978,19 @@ function settings() {
     tr("Выбрать", "Choose") +
     "</button>";
   row.querySelector("button").onclick = () => openModels();
-  $(".preferences").prepend(row);
+  $("#prefEngine").prepend(row);
+  const buttons = [...document.querySelectorAll(".prefNav button")];
+  function selectSection(id) {
+    settingsSection = id;
+    for (const button of buttons) {
+      const target = button.getAttribute("aria-controls");
+      button.setAttribute("aria-pressed", String(target === id));
+      $("#" + target).hidden = target !== id;
+    }
+  }
+  for (const button of buttons)
+    button.onclick = () => selectSection(button.getAttribute("aria-controls"));
+  selectSection(settingsSection);
   for (const key of ["theme", "language"]) {
     const select = $("#" + key);
     select.value = localStorage[key] || "auto";

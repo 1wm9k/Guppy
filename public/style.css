@@ -1494,3 +1494,64 @@ input[type="checkbox"]:disabled {
 .deckTools:has(.timing) {
   flex-wrap: wrap;
 }
+.prefNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 12px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.prefNav button {
+  font-size: 13px;
+  padding: 9px 10px;
+  color: var(--secondary);
+}
+.prefNav button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 650;
+}
+.preferences section[hidden] {
+  display: none;
+}
+.presetBar .dialogMode {
+  display: flex;
+  padding: 3px;
+  margin-left: 10px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.presetBar .dialogMode button {
+  flex: 1 0 auto;
+  padding: 0 11px;
+  height: 28px;
+  width: auto;
+  justify-content: center;
+  font-size: 13px;
+  border-radius: 7px;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.presetBar .dialogMode button:hover {
+  color: var(--ink);
+}
+.presetBar .dialogMode button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #0002;
+}
+#modeHint {
+  flex-basis: 100%;
+  text-align: right;
+  line-height: 1.45;
+}
+@media (max-width: 760px) {
+  .presetBar .dialogMode {
+    margin: 8px 0 0;
+    flex-basis: 100%;
+  }
+  #modeHint {
+    text-align: left;
+  }
+}
