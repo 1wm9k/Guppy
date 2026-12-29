@@ -1,3 +1,4 @@
+import { installer } from "./install.mjs";
 import { manager } from "./models.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -57,7 +58,7 @@ async function voice(body) {
         Buffer.from(required(body.audio, 36000000), "base64"),
       );
       await run(
-        "ffmpeg",
+        setup.state.ffmpeg || "ffmpeg",
         [
           "-v",
           "error",
@@ -191,7 +192,7 @@ async function exportAudio({ id, format, speed, normalize }, res) {
     if (filters.length || format !== "wav") {
       target = tmp;
       await run(
-        "ffmpeg",
+        setup.state.ffmpeg || "ffmpeg",
         [
           "-nostdin",
           "-v",
@@ -221,8 +222,11 @@ async function exportAudio({ id, format, speed, normalize }, res) {
   }
 }
 const models = manager(root, base, model);
+const setup = installer(root, models);
 const assets = {
   "/guppy-icon.svg": "public/guppy-icon.svg",
+  "/favicon.ico": "public/favicon.png",
+  "/favicon.png": "public/favicon.png",
   "/favicon.svg": "public/favicon.svg",
   "/models.js": "public/models.js",
   "/studio.js": "public/studio.js",
@@ -239,7 +243,7 @@ for (const lang of ["latin", "cyrillic"])
     "-wght-normal.woff2";
 http
   .createServer(async (req, res) => {
-    const url = req.url;
+    const url = req.url.split("?")[0];
     function json(x, status = 200) {
       res.writeHead(status, {
         "content-type": "application/json",
@@ -257,6 +261,11 @@ http
       )
         return json({}, 403);
       if (req.method === "GET") {
+        if (url === "/api/install") return json(setup.state);
+        if (url === "/" && !setup.state.ready) {
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          return res.end(fs.readFileSync("public/install.html"));
+        }
         if (url === "/api/data")
           return json({ voices: list("voices"), takes: list("takes") });
         if (url === "/api/status")
@@ -278,6 +287,7 @@ http
             ".css": "text/css",
             ".wav": "audio/wav",
             ".woff2": "font/woff2",
+            ".png": "image/png",
             ".svg": "image/svg+xml",
           }[path.extname(p)],
           "Accept-Ranges": "bytes",
@@ -300,10 +310,29 @@ http
         chunks.push(chunk);
       }
       const b = JSON.parse(Buffer.concat(chunks));
+      if (url === "/api/install") return json(setup.action(b));
+      if (
+        !setup.state.ready &&
+        !(url === "/api/model" && b.action === "browse")
+      )
+        return json({ error: "Setup required" }, 409);
       if (url === "/api/model") return json(await models.action(b, busy));
       if (url === "/api/export") {
         await exportAudio(b, res);
         return;
+      }
+      if (url === "/api/manage") {
+        const v = read("voices", b.id);
+        if (b.remove === true) {
+          if (busy) throw Error("Generation in progress");
+          fs.unlinkSync(file("voices", b.id, "wav"));
+          fs.unlinkSync(file("voices", b.id));
+          return json({});
+        }
+        if (b.name !== undefined) v.name = required(b.name, 80);
+        if (typeof b.favorite === "boolean") v.favorite = b.favorite;
+        if (Number.isInteger(b.hue) && b.hue >= 0 && b.hue < 360) v.hue = b.hue;
+        return json(save("voices", v));
       }
       if (url === "/api/voice") return json(await voice(b));
       if (url === "/api/render") {
@@ -342,7 +371,7 @@ http
   })
   .listen(port, "127.0.0.1", async () => {
     console.log(address);
-    await models.init();
+    if (setup.state.ready) await models.init();
     openBrowser();
   });
 const address = "http://127.0.0.1:" + port;

@@ -25,14 +25,6 @@ let page = "speech",
   timer,
   filter = "",
   tab = tr("Все", "All");
-function persist() {
-  localStorage.draft = JSON.stringify({
-    lines,
-    desc,
-    script: script === demo ? undefined : script,
-    seed,
-  });
-}
 function notify(text) {
   clearTimeout(timer);
   $("#toast").textContent = text;
@@ -51,6 +43,13 @@ async function api(url, body) {
       : {},
   );
   const data = await r.json();
+  if (url === "manage" && r.status === 404)
+    throw Error(
+      tr(
+        "Перезапустите Guppy для управления голосами",
+        "Restart Guppy to manage voices",
+      ),
+    );
   if (!r.ok)
     throw Error(
       localizedError(data.error) || tr("Ошибка сервера", "Server error"),
@@ -61,19 +60,25 @@ async function api(url, body) {
 const get = (id) => voices.find((v) => v.id === id);
 const avatar = (id) =>
   '<span class="orb" style="--h:' +
-  (id
-    ? (voices
-        .slice()
-        .reverse()
-        .findIndex((v) => v.id === id) *
-        137 +
-        22) %
-      360
-    : 253) +
+  (get(id)?.hue ??
+    (id
+      ? (voices
+          .slice()
+          .reverse()
+          .findIndex((v) => v.id === id) *
+          137 +
+          22) %
+        360
+      : 253)) +
   '"></span>';
 const voiceBtn = (id) =>
   avatar(id) +
-  esc(get(id)?.name || tr("Голос модели", "Model voice")) +
+  esc(
+    get(id)?.name ||
+      (id
+        ? tr("Голос удалён · Заменить", "Voice deleted · Replace")
+        : tr("Голос модели", "Model voice")),
+  ) +
   icon("chevron-down");
 const normal = (x) => x.toLowerCase().replaceAll("ё", "е").trim();
 const clean = (t) => t.replace(/\[[^\]]*\]|<[^>]+>/g, "").trim();
@@ -259,6 +264,7 @@ function turns() {
     mark(i);
   });
   focusLine(active);
+  handles();
   count();
   icons();
 }
@@ -327,6 +333,7 @@ function insert(s) {
   if (innerWidth < 851) $("aside").classList.remove("pop");
 }
 function openSearch() {
+  if (localStorage.hideTags === "1") panel("hideTags");
   $("aside").classList.add("pop");
   $("#search").focus();
   $("#search").select();
@@ -422,7 +429,7 @@ function samplingPanel() {
   const syncPreset = presets(panel, refresh);
   function refresh() {
     syncPreset();
-    localStorage.sampling = JSON.stringify(sampling);
+    persist();
     btn.classList.toggle(
       "changed",
       seed !== "" ||
@@ -633,9 +640,24 @@ function goState() {
     };
     $("#go").before(b);
   }
-  $("#go").disabled = busy;
+  const current = pending()[0];
+  const waitingCount = pending().length - 1;
+  const label =
+    (current?.rendering
+      ? tr("Идёт генерация", "Generating")
+      : tr("Подготовка модели", "Preparing model")) +
+    (progress ? " · " + progress : "") +
+    (waitingCount > 0 ? " · +" + waitingCount : "");
+  $("#go").classList.toggle("generating", busy);
+  $("#go").setAttribute("aria-live", "polite");
+  $("#go").disabled = false;
   $("#go").innerHTML = busy
-    ? icon("loader-circle") + (progress || tr("Генерация…", "Generating…"))
+    ? icon("loader-circle") +
+      "<span>" +
+      label +
+      "<small>" +
+      tr("Добавить в очередь", "Add to queue") +
+      "</small></span>"
     : icon("audio-lines") +
       (page === "design"
         ? tr("Создать пробу", "Generate preview")
@@ -647,10 +669,6 @@ function goState() {
   icons();
 }
 async function generate(i) {
-  if (busy)
-    return notify(
-      tr("Уже идёт генерация", "Generation is already in progress"),
-    );
   const designMode = page === "design";
   const chosen = designMode
     ? [{ voice: "", text: script }]
@@ -673,47 +691,22 @@ async function generate(i) {
 
   return runBatch(chosen, designMode);
 }
-function audioRow(t) {
-  return (
-    '<div class="audioRow">' +
-    takePicker(t) +
-    '<audio controls preload="metadata" src="/takes/' +
-    t.id +
-    '.wav"></audio><button class="export" data-id="' +
-    t.id +
-    '" title="' +
-    tr("Экспорт", "Export") +
-    '">' +
-    icon("download") +
-    "</button>" +
-    (t.lines.length === 1
-      ? '<button class="outline" data-save="' +
-        t.id +
-        '">' +
-        icon("bookmark-plus") +
-        tr("Сохранить голос", "Save voice") +
-        "</button>"
-      : "") +
-    "</div>"
-  );
-}
 document.addEventListener("click", (e) => {
   const b = e.target.closest(".export,[data-save]");
   if (b?.dataset.id) exportTake(b.dataset.id);
   if (b?.dataset.save) saveVoice(b.dataset.save);
 });
-document.addEventListener("change", (e) => {
-  if (e.target.matches(".takePicker"))
-    switchTake(batches[page][Number(e.target.value)]);
-});
 function player() {
-  $("#player").innerHTML = page === "speech" && result ? audioRow(result) : "";
+  clearWaves($("#player"));
+  if ($("#preview")) clearWaves($("#preview"));
+  $("#player").innerHTML = page === "speech" && result ? deck(result) : "";
   if ($("#preview") && preview)
     $("#preview").innerHTML =
       tr("<h3>Проба голоса</h3><small>", "<h3>Voice preview</h3><small>") +
       esc(preview.description) +
       "</small>" +
-      audioRow(preview);
+      deck(preview);
+  initWaves();
   icons();
 }
 function saveVoice(id) {
@@ -788,6 +781,7 @@ function voiceForm(t) {
       }
       const v = await api("voice", b);
       voices.unshift(v);
+      folder = "all";
       dlg.close();
       show("library");
       notify(tr("Голос сохранён", "Voice saved"));
@@ -831,75 +825,53 @@ function restore(id) {
   } else confirmEdit(apply);
 }
 function collection(q = "") {
+  clearWaves(ws);
   const lib = page === "library";
-  const cards = (lib ? voices : takes)
+  if (lib) return library(q);
+  const cards = takes
     .filter((t) => normal(JSON.stringify(t)).includes(normal(q)))
-    .map((t) =>
-      lib
-        ? '<div class="card"><div class="row">' +
-          avatar(t.id) +
-          "<h2>" +
-          esc(t.name) +
-          "</h2></div><p>" +
-          esc(t.description || t.text) +
-          '</p><audio controls preload="none" src="/voices/' +
-          t.id +
-          '.wav"></audio><button class="outline" onclick="choose(\'' +
-          t.id +
-          tr("')\">Использовать в реплике ", "')\">Use for this line ") +
-          icon("arrow-up-right") +
-          "</button></div>"
-        : '<div class="card"><div class="row"><small>' +
-          new Date(t.time).toLocaleString(locale) +
-          " · Seed " +
-          t.seed +
-          " · " +
-          (t.description
-            ? tr("Проба голоса", "Voice preview")
-            : t.lines
-                .map((l) =>
-                  esc(get(l.voice)?.name || tr("Голос модели", "Model voice")),
-                )
-                .filter((v, i, a) => a.indexOf(v) === i)
-                .join(", ")) +
-          '</small><span class="grow"></span><button onclick="restore(\'' +
-          t.id +
-          "')\">" +
-          icon("rotate-ccw") +
-          tr(
-            "В редактор</button></div><p>",
-            "Open in editor</button></div><p>",
-          ) +
-          esc(
-            [t.description, ...t.lines.map((l) => l.text)]
-              .filter(Boolean)
-              .join("\n"),
-          ) +
-          "</p>" +
-          audioRow(t) +
-          "</div>",
+    .map(
+      (t) =>
+        '<div class="card"><div class="row"><small>' +
+        new Date(t.time).toLocaleString(locale) +
+        " · Seed " +
+        t.seed +
+        " · " +
+        (t.description
+          ? tr("Проба голоса", "Voice preview")
+          : t.lines
+              .map((l) =>
+                esc(get(l.voice)?.name || tr("Голос модели", "Model voice")),
+              )
+              .filter((v, i, a) => a.indexOf(v) === i)
+              .join(", ")) +
+        '</small><span class="grow"></span><button onclick="restore(\'' +
+        t.id +
+        "')\">" +
+        icon("rotate-ccw") +
+        tr("В редактор</button></div><p>", "Open in editor</button></div><p>") +
+        esc(
+          [t.description, ...t.lines.map((l) => l.text)]
+            .filter(Boolean)
+            .join("\n"),
+        ) +
+        "</p>" +
+        audioRow(t) +
+        "</div>",
     )
     .join("");
   ws.innerHTML =
     '<div class="scroll full"><div class="' +
-    (lib ? "grid" : "history") +
-    '">' +
-    (cards ||
-      '<div class="empty">' +
-        (q
-          ? tr("Ничего не найдено", "No results")
-          : lib
-            ? tr(
-                'Здесь будут ваши голоса.<br><button class="primary" onclick="show(\'design\')">Создать первый голос</button>',
-                'Your voices will appear here.<br><button class="primary" onclick="show(\'design\')">Create your first voice</button>',
-              )
-            : tr("Здесь появятся ваши дубли", "Your takes will appear here")) +
-        "</div>") +
+    'history">' +
+    (cards || emptyState(q, false)) +
     "</div></div>";
+  initWaves();
   icons();
 }
 function show(next) {
+  clearWaves(document);
   page = next;
+  projectBar();
   listener?.pause();
   $("#total").textContent = voices.length;
   $$("nav [data-page]").forEach((b) =>
@@ -946,7 +918,7 @@ api("data")
   .then((data) => {
     voices = data.voices;
     takes = data.takes;
-    show("speech");
+    loadProject(project);
   })
   .catch((e) => notify(e.message));
 function translateNavigation() {

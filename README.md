@@ -11,22 +11,31 @@ Speech generation runs on your computer. Once the runtime and weights are in pla
 
 ![Writing a two-speaker dialogue with voice cues in Guppy](demo.gif)
 
-## Quick start with a portable build
+## Quick start · v1.1.0
 
-[Download the latest release](https://github.com/1wm9k/Guppy/releases/latest) for your platform. Extract the ZIP to a writable folder. Portable builds include Node.js, FFmpeg, audio.cpp and the web interface. Download the model separately on first launch or point the studio to an existing file.
+**[Download Guppy-x64.zip](https://github.com/1wm9k/Guppy/releases/download/v1.1.0/Guppy-x64.zip)** · about 190 KB · [Release notes](https://github.com/1wm9k/Guppy/releases/tag/v1.1.0)
 
-| Platform | Start | Requirements |
-| --- | --- | --- |
-| Windows x64 | Double-click `START.bat` | NVIDIA GPU with a compatible CUDA driver |
-| Linux x64 (experimental) | Run `./start.sh` | Vulkan driver and libgomp |
+One ZIP works on both platforms. It includes the editor, local server and launchers. Choose **Guppy-x64.zip** under Assets. GitHub’s automatic source archives require a separate build step.
 
-If your Linux archive manager removed executable permissions, run `chmod +x start.sh runtime/node runtime/ffmpeg runtime/audio/audiocpp_server` from the extracted folder.
+| Platform | Start | First-run downloads¹ | Requirements |
+| --- | --- | ---: | --- |
+| Windows x64 | Double-click `START.bat` | 1.15 GB | NVIDIA GPU and CUDA 12.4-compatible driver, PowerShell, curl.exe, tar.exe |
+| Linux x64 (experimental) | Run `sh start.sh` | 152 MB | Vulkan driver, libgomp, curl, tar, xz, sha256sum |
 
-1. Open [Guppy](http://127.0.0.1:8894) if your browser doesn't open automatically.
-2. Select a compatible Drama 3 GGUF file or choose a download folder and a quantization from the table below. On Linux, install Zenity or KDialog for native file dialogs, or paste an absolute path.
-3. Start writing while the model loads. A generation request made during loading waits for the model to become ready.
+¹ Includes Node.js, FFmpeg and audio.cpp. **Model weights are separate** and take another 17–25 GB if you download them. Linux has not been tested end to end.
 
-Closing the browser tab keeps the model in memory. Press **Ctrl+C** in the launcher terminal to stop the studio and its managed server.
+1. Extract the ZIP to a writable folder and run the launcher. Keep the terminal open. It installs Node.js 24.9.0 in `runtime/` and opens [Guppy](http://127.0.0.1:8894) in your browser.
+2. Choose a folder for FFmpeg and audio.cpp. The installer shows the required free space, including room for extraction. Windows downloads prebuilt CUDA libraries. You only need the driver, with no CUDA Toolkit or compilation step.
+3. Select an existing Drama 3 GGUF or choose a model and download folder below. On Linux, use Zenity or KDialog for native file dialogs, or paste an absolute path.
+4. Type a line and press **Ctrl+Enter**. Guppy waits for the model to load. While it generates, the same button adds your next script to the queue.
+
+Keep the tab open until the queue finishes. Closing the tab leaves the model loaded but discards pending jobs. Press **Ctrl+C** in the launcher terminal to stop Guppy and its managed server.
+
+### Updating from v1.0.0
+
+Stop Guppy and back up `data/`. Copy the **contents** of the new `Guppy/` folder into your existing installation, replacing matching files. Keep `runtime/`, `data/`, any custom component folder and your GGUF. Guppy reuses compatible components and the saved model path.
+
+Open the same address in the same browser profile to migrate your draft into the first workspace. Switching between `localhost` and `127.0.0.1` changes which browser storage is visible.
 
 ## Choosing a model
 
@@ -38,7 +47,7 @@ The downloader uses single-file [Jmica Drama 3 GGUF conversions for audio.cpp](h
 | Q3_K_S | 20.3 GB |
 | Q4_K_S | 24.6 GB |
 
-Q3_K_S was tested on Windows with an RTX 3060 (12 GB VRAM) and 32 GB of RAM. The bundled launch profile targets that setup. Other hardware may need different settings.
+Q3_K_S was tested on Windows with an RTX 3060 (12 GB VRAM) and 32 GB of RAM. The default launch profile targets that setup. Other hardware may need different settings.
 
 - Existing weights stay in place. If you move them, select the file again under **Settings → Model**.
 - Downloads resume from a `.partial` file and are verified with SHA-256. Avoid running two downloads into the same folder at once.
@@ -49,8 +58,11 @@ Q3_K_S was tested on Windows with an RTX 3060 (12 GB VRAM) and 32 GB of RAM. The
 1. **Create a voice.** Describe the voice and generate a sample, or import a reference WAV with its transcript. Before saving, check that the transcript matches what you hear. You can also save a generated take as a voice.
 2. **Assign speakers.** Choose a library voice for each dialogue block. **Alt+Enter** adds a speaker. A scene is sent as one request with ordered references. The protocol allows up to 16 distinct voices, but references share the context window with the script. Generate long scenes one line at a time if needed.
 3. **Direct the performance.** Type `/` at the beginning of a word, search by mood or synonym, and press Enter. Star frequently used tags or create a named cue such as `[trying not to laugh]`. Custom cues insert editable instructions into the script. The model may interpret them differently on each take.
-4. **Generate and compare.** Press **Ctrl+Enter** to generate 1–8 takes. Stop after the current take or let the batch finish. Reloading the page interrupts the queue. Completed takes remain in History.
-5. **Export a copy.** Choose WAV PCM, MP3 at 192 kbps, or FLAC. FFmpeg can change tempo from 0.5× to 2× while preserving pitch and normalize loudness toward −16 LUFS. Short clips may miss the target. The original WAV stays in History.
+4. **Organize scripts.** Click the workspace name to create, rename or switch projects. Each keeps its own text, voice assignments, sampling parameters, seed and selected takes. Your old draft becomes the first workspace. Drag a grip or focus it and press **Alt+↑/↓** to move a line. Collapse the panels from the header.
+5. **Generate and compare.** Press **Ctrl+Enter** to generate 1–8 takes. Stop after the current take or let the batch finish. Reloading the page interrupts the queue. Completed takes remain in History. Each queued task uses a snapshot of the workspace at submission. You can edit other lines and queue more tasks in this tab. The queue badge shows progress and failures.
+6. **Listen.** Click a waveform to seek. Switch takes during playback to compare from the same time. **Another take** keeps the original script and sampling settings and requests a fresh seed. Export and voice saving use the selected take.
+7. **Organize voices.** Use the star, folder selector and card menu to organize references. Deleting a folder keeps its voices. Removing a voice deletes its WAV and requires a replacement in any affected dialogue.
+8. **Export a copy.** Choose WAV PCM, MP3 at 192 kbps, or FLAC. FFmpeg can change tempo from 0.5× to 2× while preserving pitch and normalize loudness toward −16 LUFS. Short clips may miss the target. The original WAV stays in History.
 
 ### Generation settings
 
@@ -67,17 +79,27 @@ Settings include theme, interface language, autoplay, export defaults and keyboa
 | `data/voices/` | Reference WAV files and voice metadata |
 | `data/takes/` | Generated WAV files and take metadata |
 | `data/model.json` | Selected model path and download preferences |
-| Browser local storage | Draft, presets, favorite and custom tags, shortcuts and preferences |
+| `data/runtime.json` | Custom component location after installation |
+| Browser local storage | Workspaces, voice folders, presets, favorite and custom tags, shortcuts and preferences |
 
 History is retained until you remove it. Back up the entire `data/` folder to preserve your library and takes. Browser preferences and drafts are separate and tied to the browser profile and site address.
 
-## Running from source
+## Running and packaging from source
 
-The Git checkout contains source code only. Install Node.js 22 or newer with npm, put FFmpeg on your PATH, then run `npm ci` in the project directory.
+Install Node.js 24.9.0 with npm. From the repository root, run:
 
-For automatic model management, place [audio.cpp 0.9.10-preview](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.10-preview) in `runtime/audio/`, including the server executable, libraries and `model_specs/`. Alternatively, set `DRAMA_URL` to an existing audio.cpp server before starting the studio.
+```sh
+npm ci
+npm start
+```
 
-Run `npm start` and open [localhost](http://127.0.0.1:8894), or use `START.bat` on Windows and `sh start.sh` on Linux to open the browser automatically. Run `node test-download.mjs` to test download resumption and checksum verification with a local fixture.
+Open [Guppy](http://127.0.0.1:8894). The browser installer handles missing components. To build the lightweight release ZIP yourself, run `python pack.py` with Python 3 after `npm ci`. The output is `dist/Guppy-x64.zip`.
+
+### Runtime options
+
+The installer verifies SHA-256 checksums before extraction. If a component download stops, retry with the same folder to reuse its `.part` file. See [dependencies.json](dependencies.json) for exact versions, URLs and checksums.
+
+Setting `DRAMA_BIN` or `DRAMA_URL` skips the component installer. In either case provide FFmpeg in `runtime/` or on PATH.
 
 | Environment variable | Purpose |
 | --- | --- |
@@ -91,5 +113,7 @@ Run `npm start` and open [localhost](http://127.0.0.1:8894), or use `START.bat` 
 Keep both services on loopback. Voice references use absolute file paths, so the studio and server must have access to the same files. If you set a custom data directory, keep it outside the repository or add it to your local Git exclusions.
 
 ## Credits and usage
+
+The launchers download [Node.js](https://nodejs.org/dist/v24.9.0/). The installer uses [audio.cpp 0.9.10-preview](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.10-preview), NVIDIA runtime libraries on Windows and [FFmpeg installer packages](https://www.npmjs.com/package/@ffmpeg-installer/ffmpeg).
 
 [Manrope](https://fontsource.org/fonts/manrope) and [Lucide](https://lucide.dev/) are served locally from npm packages. Review the [Drama 3 license](https://huggingface.co/fishaudio/drama-3/blob/main/LICENSE) and the terms of any components you redistribute. Use voices and recordings you have permission to use.

@@ -1,0 +1,160 @@
+<!doctype html><meta charset="utf-8" /><title>Guppy</title
+><link rel="icon" href="/favicon.png" />
+<style>
+  body {
+    color-scheme: light dark;
+    background: Canvas;
+    color: CanvasText;
+    font: 16px/1.55 system-ui;
+    max-width: 560px;
+    margin: 10vh auto;
+    padding: 24px;
+  }
+  input,
+  button,
+  select {
+    padding: 10px;
+    border: 1px solid #8886;
+    border-radius: 10px;
+    font: inherit;
+  }
+  div {
+    display: flex;
+    gap: 8px;
+  }
+  input,
+  progress {
+    width: 100%;
+    min-width: 0;
+  }
+  button {
+    cursor: pointer;
+  }
+  progress {
+    display: block;
+    margin: 4px 0 14px;
+    accent-color: #8860cc;
+  }
+  #error {
+    color: #eb596a;
+    overflow-wrap: anywhere;
+  }
+</style>
+<img width="60" src="/favicon.svg" />
+<h2>Guppy</h2>
+<p id="note"></p>
+<select id="backend"></select>
+<p id="folder"></p>
+<div><input id="dir" /><button id="browse">…</button></div>
+<p id="info"></p>
+<section></section>
+<p id="error"></p>
+<button id="start"></button>
+<script>
+  const $ = (s) => document.querySelector(s),
+    t = (r, e) => (navigator.language.startsWith("ru") ? r : e),
+    mb = (n) => (n / 1e6).toFixed(1) + " MB";
+  $("#note").textContent = t(
+    "Node.js остаётся рядом с Guppy. Выберите папку для FFmpeg и audio.cpp. Модель подключим отдельно.",
+    "Node.js stays beside Guppy. Choose a folder for FFmpeg and audio.cpp. Select your model separately after setup.",
+  );
+  $("#folder").textContent = t("Папка компонентов", "Component folder");
+  let busy = false,
+    stamp = 0,
+    base = 0;
+  async function api(body, url = "/api/install") {
+    const r = await fetch(
+      url,
+      body
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {},
+    );
+    const d = await r.json();
+    if (!r.ok) throw Error(d.error);
+    return d;
+  }
+  function update(d) {
+    if (d.ready) return location.reload();
+    if (!$("#backend").value) {
+      $("#backend").add(
+        new Option(
+          d.backend === "cuda"
+            ? "Windows · NVIDIA CUDA 12.4"
+            : "Linux · Vulkan",
+          d.backend,
+        ),
+      );
+      $("#dir").value = d.dir;
+    }
+    busy = d.busy;
+    $("#browse").disabled = $("#dir").disabled = busy;
+    $("#start").textContent = busy
+      ? t("Отменить", "Cancel")
+      : t("Установить", "Install");
+    $("#error").textContent = d.error;
+    let left = d.items.reduce((s, i) => s + i.size - i.done, 0);
+    if (!stamp || !busy) {
+      stamp = Date.now();
+      base = left;
+    }
+    let speed = ((base - left) * 1000) / (Date.now() - stamp + 1);
+    $("#info").textContent =
+      t("Осталось ", "Remaining ") +
+      mb(left) +
+      (busy
+        ? speed > 0 && left
+          ? " · " + mb(speed) + "/s · ~" + Math.ceil(left / speed) + " s"
+          : t(" · Проверка и установка", " · Checking and installing")
+        : t(" · Нужно места ", " · Space required ") + mb(d.required));
+    $("section").innerHTML = d.items
+      .map(
+        (i) =>
+          i.key +
+          " · " +
+          mb(i.done) +
+          " / " +
+          mb(i.size) +
+          (i.verified ? " ✓" : "") +
+          '<progress max="' +
+          i.size +
+          '" value="' +
+          i.done +
+          '"></progress>',
+      )
+      .join("");
+  }
+  async function request(action) {
+    try {
+      update(
+        await api(
+          action
+            ? { action, dir: $("#dir").value, backend: $("#backend").value }
+            : null,
+        ),
+      );
+    } catch (e) {
+      $("#error").textContent = e.message;
+    }
+  }
+  $("#browse").onclick = async () => {
+    try {
+      let d = await api({ action: "browse", folder: true }, "/api/model");
+      if (d.path) {
+        $("#dir").value = d.path;
+        request("plan");
+      }
+    } catch (e) {
+      $("#error").textContent = e.message;
+    }
+  };
+  $("#dir").onchange = () => request("plan");
+  $("#start").onclick = () => request(busy ? "cancel" : "install");
+  request();
+  setInterval(() => {
+    if (busy) request();
+  }, 650);
+</script>

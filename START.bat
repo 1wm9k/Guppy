@@ -1,12 +1,10 @@
 @echo off
-cd /d "%~dp0"
 setlocal
-set "PATH=%CD%\runtime;%PATH%"
-if not exist node_modules\lucide (
- call npm.cmd ci
- if errorlevel 1 goto failed
-)
-node server.mjs --open
+cd /d "%~dp0"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1
+if errorlevel 1 goto failed
+runtime\node.exe server.mjs --open
 if not errorlevel 1 exit /b
 :failed
 pause
+exit /b 1

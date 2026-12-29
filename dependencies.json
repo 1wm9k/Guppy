@@ -1,0 +1,79 @@
+{
+  "win32": {
+    "arch": "x64",
+    "backend": "cuda",
+    "node": {
+      "url": "https://nodejs.org/dist/v24.9.0/node-v24.9.0-win-x64.zip",
+      "size": 36405077,
+      "sha256": "6873514c3e6a012917cc6f95ce48a6289253370d025f1b69db290d70feebfa6e",
+      "files": [
+        "node-v24.9.0-win-x64/node.exe"
+      ]
+    },
+    "components": {
+      "ffmpeg": {
+        "url": "https://registry.npmjs.org/@ffmpeg-installer/win32-x64/-/win32-x64-4.1.0.tgz",
+        "size": 22202240,
+        "sha256": "2aa313be3585994d710197bc4196f5fcbb6a1469be1013b24d200e45d773592f",
+        "files": [
+          "package/ffmpeg.exe"
+        ]
+      },
+      "audio": {
+        "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-windows-x64-cuda12.4.zip",
+        "size": 480756143,
+        "sha256": "cc7571c5a2181002818d93a47e98d3aa3a99fa69b6f0ac956e8a6ccaa843872d",
+        "files": [
+          "audiocpp_server.exe",
+          "ggml-cuda.dll",
+          "ggml.dll",
+          "ggml-base.dll",
+          "model_specs"
+        ]
+      },
+      "cuda": {
+        "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-cudart-windows-x64-cuda12.4.zip",
+        "size": 607273675,
+        "sha256": "435e6c7b094a3339ba8feedbbed533b62b7108847439b2ff5e011127fff0f55e",
+        "files": [
+          "cublas64_12.dll",
+          "cublasLt64_12.dll",
+          "cudart64_12.dll",
+          "cufft64_11.dll"
+        ]
+      }
+    }
+  },
+  "linux": {
+    "arch": "x64",
+    "backend": "vulkan",
+    "node": {
+      "url": "https://nodejs.org/dist/v24.9.0/node-v24.9.0-linux-x64.tar.xz",
+      "size": 32131120,
+      "sha256": "f52ec50e959d72d5c680d9731420b2661cd2a8070e94c7369b6ddfcd8b7278be",
+      "files": [
+        "node-v24.9.0-linux-x64/bin/node"
+      ]
+    },
+    "components": {
+      "ffmpeg": {
+        "url": "https://registry.npmjs.org/@ffmpeg-installer/linux-x64/-/linux-x64-4.1.0.tgz",
+        "size": 23070854,
+        "sha256": "b836abe532912ae6c3388dbe713952af293a3d005fc9e4d34d52f14da99dda71",
+        "files": [
+          "package/ffmpeg"
+        ]
+      },
+      "audio": {
+        "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-ubuntu-x64-vulkan-portable.tar.gz",
+        "size": 97058937,
+        "sha256": "7e402e38c77d9e361ee943096594130ee3ba2df7c296fe209e4dde00952ed703",
+        "files": [
+          "audiocpp_server",
+          "libggml-vulkan.so",
+          "model_specs"
+        ]
+      }
+    }
+  }
+}

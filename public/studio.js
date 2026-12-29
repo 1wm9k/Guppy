@@ -140,7 +140,7 @@ function shortcuts(e) {
     return;
   const action = Object.keys(actions).find((id) => keyFor(id) === chord(e));
   if (!action) return;
-  const audio = $("#player audio,#preview audio");
+  const audio = $("#player .current audio,#preview .current audio");
   const fn = {
     generate: $("#go") && generate,
     line: $("#turns") && addLine,
@@ -393,93 +393,900 @@ function tags() {
 }
 let progress = "",
   stopAfter = false;
-const batches = { speech: [], design: [] };
-function switchTake(t) {
-  if (page === "design") preview = t;
-  else result = t;
-  player();
+const jobs = [];
+const pending = () =>
+  jobs.filter((j) => ["waiting", "running"].includes(j.state));
+function jobStatus(j) {
+  return {
+    waiting: tr("В очереди", "Queued"),
+    running: tr("Генерация", "Generating"),
+    done: tr("Готово", "Ready"),
+    error: tr("Ошибка", "Error"),
+    stopped: tr("Остановлено", "Stopped"),
+  }[j.state];
 }
-function takePicker(t) {
-  const list = batches[page] || [];
-  if (list.length < 2 || !list.includes(t)) return "";
-  return (
-    '<select class="takePicker" aria-label="' +
-    tr("Дубль", "Take") +
-    '">' +
-    list
-      .map(
-        (item, i) =>
-          "<option " +
-          (item === t ? "selected" : "") +
-          ' value="' +
-          i +
-          '">' +
-          tr("Дубль ", "Take ") +
-          (i + 1) +
-          "</option>",
-      )
-      .join("") +
-    "</select>"
+function jobIcon(j) {
+  return icon(
+    {
+      waiting: "clock",
+      running: "loader-circle",
+      done: "check-check",
+      error: "alert-circle",
+      stopped: "square",
+    }[j.state],
   );
 }
-async function runBatch(chosen, designMode) {
-  const dest = designMode ? "design" : "speech";
-  const total = prefs.count,
-    first = seed === "" ? null : Number(seed);
+function queueBadge() {
+  const b = $("#queueBadge"),
+    q = pending(),
+    j = q[0] || jobs.at(-1);
+  b.hidden = !j;
+  if (!j) return;
+  b.className = j.state;
+  b.innerHTML =
+    jobIcon(j) +
+    "<span>" +
+    jobStatus(j) +
+    "</span> " +
+    (q.length ? q.length + " · " + (j.index || 1) + "/" + j.total : "");
+  b.title = j.p.name + " · " + jobStatus(j);
+  if (dlg.open && $("#jobs")) queueMenu();
+  icons();
+}
+function queueMenu() {
+  modal(
+    tr("Очередь", "Queue"),
+    '<div id="jobs">' +
+      jobs
+        .slice(-50)
+        .reverse()
+        .map(
+          (j) =>
+            '<div class="job ' +
+            j.state +
+            '"><div class="row">' +
+            jobIcon(j) +
+            esc(jobStatus(j)) +
+            " · " +
+            j.index +
+            "/" +
+            j.total +
+            '<span class="grow"></span>' +
+            esc(j.p.name) +
+            "</div><small>" +
+            esc(j.error || j.body.lines[0].text.slice(0, 90)) +
+            "</small></div>",
+        )
+        .join("") +
+      "</div>",
+  );
+}
+function runBatch(chosen, designMode, retry) {
+  if (chosen.some((l) => l.voice && !get(l.voice)))
+    return notify(tr("Замените удалённый голос", "Replace the deleted voice"));
+  const first = retry || seed === "" ? null : Number(seed);
   if (
     first !== null &&
     (!Number.isInteger(first) || first < 0 || first > 2147483647)
   )
     return notify(tr("Проверьте Seed", "Check seed"));
-  const body = structuredClone({
-    description: designMode ? desc : "",
-    lines: chosen,
-    sampling,
+  jobs.push({
+    p: project,
+    state: "waiting",
+    index: 0,
+    total: retry ? 1 : prefs.count,
+    first,
+    retry,
+    dest: designMode ? "preview" : "result",
+    body: structuredClone({
+      description: retry ? retry.description : designMode ? desc : "",
+      lines: chosen,
+      sampling: retry ? retry.sampling : sampling,
+    }),
   });
-  const list = [];
+  queueBadge();
+  if (!busy) drain();
+  else goState();
+}
+function again(id) {
+  const t = takes.find((x) => x.id === id);
+  runBatch(t.lines, !!t.description, t);
+}
+async function drain() {
   busy = true;
-  stopAfter = false;
-  try {
-    await waitForModel();
-    for (let j = 0; j < total; j++) {
-      progress = total > 1 ? j + 1 + " / " + total : "";
-      goState();
-      const t = await api("render", {
-        ...body,
-        seed: first === null ? null : (first + j) % 2147483648,
-      });
-      takes.unshift(t);
-      list.push(t);
-      batches[dest] = list;
-      if (designMode) preview = t;
-      else result = t;
-      if (page === "history") collection($("#query").value);
-      if (page === dest) {
-        player();
-        $("#preview")?.scrollIntoView({ block: "nearest" });
-        if (prefs.autoplay && !dlg.open)
-          $("#player audio,#preview audio")
-            ?.play()
-            .catch(() =>
-              notify(
-                tr(
-                  "Браузер заблокировал автовоспроизведение",
-                  "Browser blocked autoplay",
-                ),
-              ),
-            );
+  while (pending().length) {
+    const j = pending()[0],
+      p = j.p,
+      key = j.dest + "List";
+    const ids = j.retry
+      ? p[key]?.includes(j.retry.id)
+        ? [...p[key]]
+        : [j.retry.id]
+      : [];
+    j.state = "running";
+    stopAfter = false;
+    try {
+      for (let i = 0; i < j.total; i++) {
+        j.index = i + 1;
+        j.rendering = false;
+        progress = j.total > 1 ? j.index + "/" + j.total : "";
+        queueBadge();
+        goState();
+        await waitForModel();
+        j.rendering = true;
+        goState();
+        const t = await api("render", {
+          ...j.body,
+          seed: j.first === null ? null : (j.first + i) % 2147483648,
+        });
+        takes.unshift(t);
+        ids.push(t.id);
+        p[key] = ids;
+        p[j.dest] = t.id;
+        if (project === p) {
+          if (j.dest === "preview") preview = t;
+          else result = t;
+          if (page === (j.dest === "preview" ? "design" : "speech")) {
+            player();
+            $("#preview")?.scrollIntoView({ block: "nearest" });
+            if (prefs.autoplay && !dlg.open)
+              $("#player .current audio,#preview .current audio")
+                ?.play()
+                .catch(() =>
+                  notify(tr("Нажмите воспроизведение", "Press play")),
+                );
+          }
+        } else p.unread = true;
+        storeProjects();
+        if (page === "history") collection($("#query").value);
+        if (stopAfter) break;
       }
-      if (stopAfter) break;
+      j.state = stopAfter && j.index < j.total ? "stopped" : "done";
+      if (project !== p) notify(p.name + " · " + jobStatus(j));
+    } catch (e) {
+      j.state = "error";
+      j.error = e.message;
+      notify(e.message);
     }
-    if (page !== dest)
-      notify(
-        tr("Готово! Дубли в истории.", "Done! Find your takes in History."),
+    projectBar();
+  }
+  busy = false;
+  progress = "";
+  goState();
+}
+window.addEventListener("beforeunload", (e) => {
+  if (busy) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+// Workspace state, playback and library
+const projects = JSON.parse(localStorage.guppyProjects || "null") || {
+  items: [
+    {
+      id: crypto.randomUUID(),
+      name: tr("Первый проект", "First project"),
+      ...JSON.parse(localStorage.draft || "{}"),
+      sampling: JSON.parse(localStorage.sampling || "{}"),
+    },
+  ],
+};
+let project =
+  projects.items.find((p) => p.id === projects.current) || projects.items[0];
+function storeProjects() {
+  localStorage.guppyProjects = JSON.stringify(projects);
+}
+function persist() {
+  Object.assign(project, {
+    lines,
+    desc,
+    script: script === demo ? undefined : script,
+    seed,
+    sampling,
+    result: result?.id,
+    preview: preview?.id,
+  });
+  projects.current = project.id;
+  storeProjects();
+}
+function loadProject(p) {
+  project = p;
+  p.unread = false;
+  lines = p.lines || [{ voice: "", text: "" }];
+  desc = p.desc || "";
+  script = p.script ?? demo;
+  seed = p.seed ?? "";
+  sampling = { ...defaults, ...p.sampling };
+  active = 0;
+  result = takes.find((t) => t.id === p.result);
+  preview = takes.find((t) => t.id === p.preview);
+  persist();
+  show(page === "design" ? "design" : "speech");
+}
+function projectMenu() {
+  modal(
+    tr("Рабочие пространства", "Workspaces"),
+    projects.items
+      .map(
+        (p, i) =>
+          '<div class="row project"><button class="grow ' +
+          (p === project ? "selected" : "") +
+          '" onclick="dlg.close();loadProject(projects.items[' +
+          i +
+          '])">' +
+          (p.unread ? "● " : "") +
+          esc(p.name) +
+          '</button><button title="' +
+          tr("Переименовать", "Rename") +
+          '" onclick="nameProject(' +
+          i +
+          ')">' +
+          icon("pencil") +
+          '</button><button title="' +
+          tr("Удалить", "Delete") +
+          '" onclick="dropProject(' +
+          i +
+          ')" ' +
+          (projects.items.length === 1 ? "disabled" : "") +
+          ">" +
+          icon("trash-2") +
+          "</button></div>",
+      )
+      .join("") +
+      '<button class="outline" onclick="nameProject()">' +
+      icon("plus") +
+      tr("Новое пространство", "New workspace") +
+      "</button>",
+  );
+}
+function nameForm(title, label, initial, save, back) {
+  modal(
+    title,
+    '<form id="nameForm"><label>' +
+      esc(label) +
+      '<input type="text" maxlength="60" required autocomplete="off"></label><div class="row"><button type="button">' +
+      tr("Отмена", "Cancel") +
+      '</button><button type="submit" class="primary">' +
+      (initial ? tr("Сохранить", "Save") : tr("Создать", "Create")) +
+      "</button></div></form>",
+  );
+  const form = $("#nameForm"),
+    field = form.querySelector("input"),
+    submit = form.querySelector(".primary");
+  field.value = initial;
+  field.oninput = () => (submit.disabled = !field.value.trim());
+  field.oninput();
+  field.focus();
+  field.select();
+  form.querySelector("[type=button]").onclick = () =>
+    back ? back() : dlg.close();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const name = field.value.trim();
+    if (name) save(name);
+  };
+}
+function nameProject(i) {
+  const p = projects.items[i];
+  nameForm(
+    p
+      ? tr("Переименовать пространство", "Rename workspace")
+      : tr("Новое пространство", "New workspace"),
+    tr("Название пространства", "Workspace name"),
+    p?.name || "",
+    (name) => {
+      if (p) {
+        p.name = name;
+        storeProjects();
+        projectMenu();
+        projectBar();
+      } else {
+        const next = { id: crypto.randomUUID(), name };
+        projects.items.push(next);
+        dlg.close();
+        loadProject(next);
+      }
+    },
+    projectMenu,
+  );
+}
+function dropProject(i) {
+  const p = projects.items[i];
+  if (projects.items.length === 1) return;
+  if (pending().some((j) => j.p === p))
+    return alert(tr("Дождитесь очереди", "Wait for the queue"));
+  if (
+    !confirm(
+      tr(
+        "Удалить пространство и его текст? ",
+        "Delete workspace and its text? ",
+      ) + p.name,
+    )
+  )
+    return;
+  projects.items.splice(i, 1);
+  if (project === p) {
+    dlg.close();
+    loadProject(projects.items[0]);
+  } else {
+    storeProjects();
+    projectMenu();
+    projectBar();
+  }
+}
+function panel(key) {
+  localStorage[key] = localStorage[key] === "1" ? "0" : "1";
+  projectBar();
+  window.onresize();
+  $$(".wave").forEach((w) => w.redraw?.());
+}
+function projectBar() {
+  for (const key of ["compactNav", "hideTags"])
+    document.body.classList.toggle(key, localStorage[key] === "1");
+  const editor = ["speech", "design"].includes(page);
+  $("#projectBar").innerHTML =
+    '<button id="navToggle" title="' +
+    tr("Меню", "Menu") +
+    '" onclick="panel(\'compactNav\')">' +
+    icon("panel-left") +
+    "</button>" +
+    (editor
+      ? '<button id="projectName" onclick="projectMenu()"><span>' +
+        esc(project.name) +
+        "</span>" +
+        (projects.items.some((p) => p.unread) ? "●" : "") +
+        icon("chevron-down") +
+        "</button>"
+      : "") +
+    (page === "speech"
+      ? '<button id="tagToggle" title="' +
+        tr("Аудиотеги", "Voice cues") +
+        '" onclick="panel(\'hideTags\')">' +
+        icon("panel-right") +
+        "</button>"
+      : "");
+  for (const b of $$("nav [data-page]")) b.title = b.textContent.trim();
+  queueBadge();
+  icons();
+}
+function moveLine(from, to) {
+  if (from === to || to < 0 || to >= lines.length) return;
+  const current = lines[active];
+  lines.splice(to, 0, lines.splice(from, 1)[0]);
+  active = lines.indexOf(current);
+  persist();
+  turns();
+  $$(".grip")[to].focus();
+}
+function handles() {
+  if (lines.length < 2) return;
+  let drag = -1;
+  const clear = () =>
+    $$(".turn").forEach((el) => el.classList.remove("before", "after"));
+  $$(".turn").forEach((el, i) => {
+    const b = document.createElement("button");
+    b.className = "grip";
+    b.draggable = true;
+    b.title = tr("Переместить · Alt + ↑/↓", "Move · Alt + ↑/↓");
+    b.innerHTML = icon("grip-vertical");
+    el.firstElementChild.prepend(b);
+    b.onkeydown = (e) => {
+      if (e.altKey && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+        e.preventDefault();
+        moveLine(i, i + (e.key === "ArrowDown" ? 1 : -1));
+      }
+    };
+    b.ondragstart = (e) => {
+      drag = i;
+      e.dataTransfer.setData("text/plain", String(i));
+      e.dataTransfer.effectAllowed = "move";
+    };
+    b.ondragend = () => {
+      clear();
+      drag = -1;
+    };
+    const after = (e) =>
+      e.clientY > el.getBoundingClientRect().top + el.offsetHeight / 2;
+    el.ondragover = (e) => {
+      if (drag < 0) return;
+      e.preventDefault();
+      clear();
+      el.classList.add(after(e) ? "after" : "before");
+    };
+    el.ondrop = (e) => {
+      if (drag < 0) return;
+      e.preventDefault();
+      clear();
+      moveLine(drag, i + Number(after(e)) - Number(drag < i));
+    };
+  });
+  icons();
+}
+const peaksCache = new Map();
+let decoding;
+async function peaks(url) {
+  if (peaksCache.has(url)) return peaksCache.get(url);
+  decoding ??= new OfflineAudioContext(1, 1, 24000);
+  const buffer = await decoding.decodeAudioData(
+    await (await fetch(url)).arrayBuffer(),
+  );
+  const data = buffer.getChannelData(0),
+    bins = new Float32Array(500);
+  for (let i = 0; i < data.length; i++) {
+    const k = Math.floor((i * 500) / data.length);
+    bins[k] = Math.max(bins[k], Math.abs(data[i]));
+  }
+  const peak = Math.max(0.001, ...bins);
+  const values = bins.map((x) => Math.sqrt(x / peak));
+  if (peaksCache.size >= 128) peaksCache.delete(peaksCache.keys().next().value);
+  peaksCache.set(url, values);
+  return values;
+}
+function wave(t, n = "", kind = "takes", current = false) {
+  return (
+    '<div class="wave ' +
+    (current ? "current" : "") +
+    '" data-take="' +
+    t.id +
+    '"><audio hidden preload="none" src="/' +
+    kind +
+    "/" +
+    t.id +
+    '.wav"></audio><button class="listen" title="' +
+    tr("Воспроизвести / пауза", "Play / pause") +
+    '">' +
+    icon("play") +
+    "</button>" +
+    (n
+      ? '<button class="takeNo">' + tr("Дубль ", "Take ") + n + "</button>"
+      : "") +
+    '<canvas tabindex="0" role="slider" aria-label="' +
+    tr("Позиция", "Seek") +
+    '"></canvas><small>–:––</small></div>'
+  );
+}
+function deck(t) {
+  const list = project[page === "design" ? "previewList" : "resultList"];
+  const items = list?.includes(t.id)
+    ? list.map((id) => takes.find((x) => x.id === id)).filter(Boolean)
+    : [t];
+  return (
+    '<div class="deck"><div class="waves">' +
+    items
+      .map((x, i) => wave(x, items.length > 1 ? i + 1 : "", "takes", x === t))
+      .join("") +
+    '</div><div class="row deckTools"><input type="range" min="0" max="1" step=".01" value="' +
+    (localStorage.guppyVolume || 1) +
+    '" title="' +
+    tr("Громкость", "Volume") +
+    '"><span class="grow"></span><span class="tools">' +
+    takeTools(t) +
+    "</span></div></div>"
+  );
+}
+function takeTools(t) {
+  return (
+    '<button title="' +
+    tr("Ещё дубль", "Another take") +
+    '" onclick="again(\'' +
+    t.id +
+    "')\">" +
+    icon("rotate-cw") +
+    "<span>" +
+    tr("Ещё дубль", "Another take") +
+    '</span></button><button class="export" data-id="' +
+    t.id +
+    '" title="' +
+    tr("Экспорт", "Export") +
+    '">' +
+    icon("download") +
+    "</button>" +
+    (t.lines.length === 1
+      ? '<button class="outline" data-save="' +
+        t.id +
+        '" title="' +
+        tr("Сохранить голос", "Save voice") +
+        '">' +
+        icon("bookmark-plus") +
+        "<span>" +
+        tr("Сохранить голос", "Save voice") +
+        "</span></button>"
+      : "")
+  );
+}
+function audioRow(t) {
+  return (
+    '<div class="audioRow">' +
+    wave(t) +
+    '<span class="tools">' +
+    takeTools(t) +
+    "</span></div>"
+  );
+}
+function clockTime(s) {
+  return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+}
+const lazyWaves = new IntersectionObserver((entries) => {
+  for (const e of entries)
+    if (e.isIntersecting) {
+      lazyWaves.unobserve(e.target);
+      e.target.loadPeaks();
+    }
+});
+function initWaves() {
+  const current = $(".deck .current");
+  if (current)
+    current.parentElement.scrollTop =
+      current.offsetTop -
+      current.parentElement.clientHeight / 2 +
+      current.offsetHeight / 2;
+  for (const w of $$(".wave:not([data-init])")) {
+    w.dataset.init = 1;
+    const a = w.querySelector("audio"),
+      btn = w.querySelector(".listen"),
+      c = w.querySelector("canvas"),
+      deck = w.closest(".deck");
+    let bins, frame;
+    a.volume = Number(localStorage.guppyVolume || 1);
+    function draw() {
+      const d = a.duration || 0,
+        time = a.currentTime;
+      const width = c.clientWidth,
+        h = c.clientHeight;
+      c.width = width * 2;
+      c.height = h * 2;
+      const ctx = c.getContext("2d");
+      ctx.scale(2, 2);
+      const style = getComputedStyle(c);
+      if (bins)
+        for (let x = 0; x < width; x += 4) {
+          const y = Math.max(
+            2,
+            bins[Math.floor((x / width) * bins.length)] * (h - 3),
+          );
+          ctx.fillStyle =
+            x / width < time / d
+              ? style.color
+              : style.getPropertyValue("--rest");
+          ctx.beginPath();
+          ctx.roundRect(x, (h - y) / 2, 2.7, y, 1.35);
+          ctx.fill();
+        }
+      c.setAttribute(
+        "aria-valuenow",
+        String(Math.round((100 * time) / (d || 1))),
       );
+      w.querySelector("small").textContent =
+        (time ? clockTime(time) + " / " : "") + (d ? clockTime(d) : "–:––");
+    }
+    w.loadPeaks = async () => {
+      a.preload = "metadata";
+      try {
+        bins = await peaks(a.src);
+      } catch {
+        c.title = tr("Волна недоступна", "Waveform unavailable");
+      }
+      draw();
+    };
+    lazyWaves.observe(w);
+    w.redraw = draw;
+    function select(play, seek) {
+      let at = seek;
+      if (deck && !w.classList.contains("current")) {
+        const old = deck.querySelector(".current"),
+          audio = old.querySelector("audio");
+        if (!audio.paused) {
+          at ??= audio.currentTime;
+          play = true;
+        }
+        audio.pause();
+        old.classList.remove("current");
+        w.classList.add("current");
+        const t = takes.find((x) => x.id === w.dataset.take);
+        if (page === "design") preview = t;
+        else result = t;
+        persist();
+        deck.querySelector(".tools").innerHTML = takeTools(t);
+        icons();
+        old.redraw();
+      }
+      if (at != null) a.currentTime = at >= a.duration ? 0 : at;
+      if (play) a.play().catch((e) => notify(e.message));
+      draw();
+    }
+    btn.onclick = () => (a.paused ? select(true) : a.pause());
+    const num = w.querySelector(".takeNo");
+    if (num) num.onclick = () => select(false);
+    c.onclick = (e) =>
+      select(false, (e.offsetX / c.clientWidth) * (a.duration || 0));
+    c.onkeydown = (e) => {
+      if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+        select(
+          false,
+          Math.max(
+            0,
+            Math.min(
+              a.duration - 0.01,
+              a.currentTime + (e.key === "ArrowLeft" ? -1 : 1),
+            ),
+          ),
+        );
+      }
+    };
+    function tick() {
+      draw();
+      if (!a.paused && w.isConnected) frame = requestAnimationFrame(tick);
+    }
+    a.onplay = () => {
+      btn.innerHTML = icon("pause");
+      icons();
+      cancelAnimationFrame(frame);
+      tick();
+    };
+    a.onpause = () => {
+      cancelAnimationFrame(frame);
+      btn.innerHTML = icon("play");
+      icons();
+      draw();
+    };
+    a.onloadedmetadata = a.onseeked = draw;
+  }
+  const volume = $(".deckTools input");
+  if (volume)
+    volume.oninput = () => {
+      localStorage.guppyVolume = volume.value;
+      for (const a of $$(".wave audio")) a.volume = volume.valueAsNumber;
+    };
+}
+window.addEventListener("resize", () =>
+  $$(".wave").forEach((w) => w.redraw?.()),
+);
+function clearWaves(scope) {
+  for (const w of scope.querySelectorAll(".wave")) {
+    lazyWaves.unobserve(w);
+    w.querySelector("audio").pause();
+  }
+}
+const folders = JSON.parse(
+  localStorage.voiceFolders || '{"names":[],"map":{}}',
+);
+let folder = "all";
+function emptyState(q, lib) {
+  const next = lib ? "design" : "speech";
+  return (
+    '<div class="empty">' +
+    icon(q ? "search" : lib ? "library" : "history") +
+    "<p>" +
+    (q
+      ? tr("Ничего не найдено", "No results")
+      : lib
+        ? tr("Здесь пока нет голосов", "No voices here yet")
+        : tr("Здесь появятся ваши дубли", "Your takes will appear here")) +
+    "</p>" +
+    (q
+      ? ""
+      : '<button class="primary" onclick="show(\'' +
+        next +
+        "')\">" +
+        (lib
+          ? tr("Создать голос", "Create voice")
+          : tr("Озвучить текст", "Text to speech")) +
+        "</button>" +
+        (lib
+          ? '<button onclick="importVoice()"> ' +
+            tr("Импорт WAV", "Import WAV") +
+            "</button>"
+          : "")) +
+    "</div>"
+  );
+}
+function folderOptions(current) {
+  return folders.names
+    .map(
+      (f) =>
+        '<option value="' +
+        f.id +
+        '" ' +
+        (f.id === current ? "selected" : "") +
+        ">" +
+        esc(f.name) +
+        "</option>",
+    )
+    .join("");
+}
+function saveFolders() {
+  localStorage.voiceFolders = JSON.stringify(folders);
+  collection($("#query").value);
+}
+function editFolder(action) {
+  const f = folders.names.find((x) => x.id === folder);
+  if (action === "remove") {
+    if (
+      !confirm(
+        tr(
+          "Удалить папку? Голоса останутся в библиотеке.",
+          "Remove folder? Voices will stay in the library.",
+        ),
+      )
+    )
+      return;
+    folders.names = folders.names.filter((x) => x !== f);
+    for (const id in folders.map)
+      if (folders.map[id] === folder) delete folders.map[id];
+    folder = "all";
+  } else {
+    return nameForm(
+      action === "add"
+        ? tr("Новая папка", "New folder")
+        : tr("Переименовать папку", "Rename folder"),
+      tr("Название папки", "Folder name"),
+      action === "add" ? "" : f.name,
+      (name) => {
+        if (action === "add") {
+          folder = crypto.randomUUID();
+          folders.names.push({ id: folder, name });
+        } else f.name = name;
+        dlg.close();
+        saveFolders();
+      },
+    );
+  }
+  saveFolders();
+}
+function library(q) {
+  const items = voices.filter(
+    (v) =>
+      (folder === "all" ||
+        (folder === "fav" ? v.favorite : folders.map[v.id] === folder)) &&
+      normal([v.name, v.description, v.text].join(" ")).includes(normal(q)),
+  );
+  ws.innerHTML =
+    '<div class="scroll full"><div class="folders row"><select id="folder"><option value="all">' +
+    tr("Все голоса", "All voices") +
+    '</option><option value="fav">★ ' +
+    tr("Избранное", "Favorites") +
+    "</option>" +
+    folderOptions(folder) +
+    '</select><button title="' +
+    tr("Создать папку", "New folder") +
+    '" onclick="editFolder(\'add\')">' +
+    icon("folder-plus") +
+    "</button>" +
+    (!["fav", "all"].includes(folder)
+      ? '<button title="' +
+        tr("Переименовать папку", "Rename folder") +
+        '" onclick="editFolder(\'rename\')">' +
+        icon("pencil") +
+        '</button><button title="' +
+        tr("Удалить папку", "Delete folder") +
+        '" onclick="editFolder(\'remove\')">' +
+        icon("trash-2") +
+        "</button>"
+      : "") +
+    '</div><div class="grid">' +
+    (items
+      .map(
+        (v) =>
+          '<div class="card"><div class="row">' +
+          avatar(v.id) +
+          '<h2 class="grow">' +
+          esc(v.name) +
+          '</h2><button class="favorite" aria-pressed="' +
+          !!v.favorite +
+          '" title="' +
+          tr("Избранное", "Favorite") +
+          '">' +
+          (v.favorite ? "★" : "☆") +
+          '</button><button class="manage" title="' +
+          tr("Изменить", "Edit") +
+          '">' +
+          icon("ellipsis") +
+          "</button></div><p>" +
+          esc(v.description || v.text) +
+          "</p>" +
+          wave(v, "", "voices") +
+          '<button class="outline" onclick="choose(\'' +
+          v.id +
+          "')\">" +
+          tr("Использовать в реплике", "Use for this line") +
+          icon("arrow-up-right") +
+          "</button></div>",
+      )
+      .join("") || emptyState(q, true)) +
+    "</div></div>";
+  $("#folder").value = folder;
+  $("#folder").onchange = (e) => {
+    folder = e.target.value;
+    collection(q);
+  };
+  $$(".grid .card").forEach((el, i) => {
+    const v = items[i];
+    el.querySelector(".favorite").onclick = () =>
+      manage(v, { favorite: !v.favorite });
+    el.querySelector(".manage").onclick = () => editVoice(v);
+  });
+  initWaves();
+  icons();
+}
+function editVoice(v) {
+  modal(
+    tr("Изменить голос", "Edit voice"),
+    '<form id="editVoice"><input required maxlength="80" value="' +
+      esc(v.name) +
+      '"><select><option value="">' +
+      tr("Без папки", "No folder") +
+      "</option>" +
+      folderOptions(folders.map[v.id]) +
+      '</select><div class="row colors">' +
+      [0, 25, 55, 110, 170, 205, 245, 280, 330]
+        .map(
+          (h) =>
+            '<button type="button" class="orb" style="--h:' +
+            h +
+            '" data-h="' +
+            h +
+            '" aria-pressed="' +
+            (v.hue === h) +
+            '" aria-label="' +
+            h +
+            '"></button>',
+        )
+        .join("") +
+      '</div><div class="row"><button type="button" id="removeVoice">' +
+      icon("trash-2") +
+      tr("Удалить", "Delete") +
+      '</button><span class="grow"></span><button class="primary">' +
+      tr("Сохранить", "Save") +
+      "</button></div></form>",
+  );
+  let hue = v.hue;
+  for (const el of $$(".colors button"))
+    el.onclick = () => {
+      hue = Number(el.dataset.h);
+      for (const b of $$(".colors button"))
+        b.setAttribute("aria-pressed", String(b === el));
+    };
+  $("#editVoice").onsubmit = (e) => {
+    e.preventDefault();
+    manage(
+      v,
+      { name: $("#editVoice input").value, hue },
+      $("#editVoice select").value,
+    );
+  };
+  $("#removeVoice").onclick = () => {
+    if (pending().some((j) => j.body.lines.some((l) => l.voice === v.id)))
+      return alert(tr("Голос используется в очереди", "Voice in queue"));
+    const used = projects.items
+      .filter((p) => p.lines?.some((l) => l.voice === v.id))
+      .map((p) => p.name);
+    if (
+      confirm(
+        tr("Удалить голос ", "Delete voice ") +
+          v.name +
+          "? " +
+          (used.length
+            ? tr("Потребуется заменить в ", "Replace in ") + used.join(", ")
+            : ""),
+      )
+    )
+      manage(v, { remove: true });
+  };
+}
+async function manage(v, change, target) {
+  try {
+    const saved = await api("manage", { id: v.id, ...change });
+    if (change.remove) {
+      voices = voices.filter((x) => x !== v);
+      delete folders.map[v.id];
+    } else Object.assign(v, saved);
+    if (target !== undefined) folders.map[v.id] = target;
+    if (dlg.open) dlg.close();
+    $("#total").textContent = voices.length;
+    saveFolders();
   } catch (e) {
     notify(e.message);
-  } finally {
-    busy = false;
-    progress = "";
-    goState();
   }
 }
