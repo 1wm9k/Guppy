@@ -38,17 +38,18 @@ function audioInputs(values, changed) {
       changed();
     };
 }
-function exportTake(id) {
+function exportTake(id, parts) {
   const take = takes.find((t) => t.id === id);
   const opts = {
     id,
+    parts,
     format: prefs.format,
     speed: prefs.speed,
     normalize: prefs.normalize,
   };
   modal(
-    tr("Экспорт", "Export"),
-    `<div class="audioOptions">${audioFields()}</div>
+    parts ? tr("Экспорт диалога", "Export dialogue") : tr("Экспорт", "Export"),
+    `<div class="audioOptions">${parts ? `<label>${tr("Отдельные файлы в ZIP", "Separate files in ZIP")}<input type="checkbox" id="splitFiles"></label>` : ""}${audioFields()}</div>
  <audio controls id="listenExport"></audio><output id="exportError"></output>
  <div class="row"><button id="auditionExport">${icon("play")}${tr("Прослушать", "Preview")}</button>
  <button class="primary" id="downloadExport">${icon("download")}${tr("Скачать", "Download")}</button></div>`,
@@ -69,6 +70,12 @@ function exportTake(id) {
   }
   dlg.addEventListener("close", clear, { once: true });
   audioInputs(opts, clear);
+  if (parts)
+    $("#splitFiles").onchange = (e) => {
+      clear();
+      opts.split = e.target.checked;
+      $("#auditionExport").hidden = audio.hidden = opts.split;
+    };
   async function processAudio(download) {
     const rev = revision;
     buttons.forEach((b) => (b.disabled = true));
@@ -84,14 +91,15 @@ function exportTake(id) {
         const blob = await r.blob();
         if (rev !== revision) return;
         src = URL.createObjectURL(blob);
-        audio.src = src;
+        if (!opts.split) audio.src = src;
         err.textContent = "";
       }
       if (download) {
         const link = document.createElement("a");
         link.href = src;
-        link.download =
-          "Drama-" + take.seed + "-" + id.slice(0, 6) + "." + opts.format;
+        link.download = parts
+          ? "Guppy-dialogue." + (opts.split ? "zip" : opts.format)
+          : "Drama-" + take.seed + "-" + id.slice(0, 6) + "." + opts.format;
         link.click();
       } else await audio.play();
     } catch {
@@ -509,7 +517,7 @@ function queueMenu() {
       "</div>",
   );
 }
-function runBatch(chosen, designMode, retry) {
+function runBatch(chosen, designMode, retry, tracks) {
   if (modelInfo?.benchmarking)
     return notify(tr("Идёт тест скорости", "Benchmark in progress"));
   unlockMonitor();
@@ -525,13 +533,15 @@ function runBatch(chosen, designMode, retry) {
     p: project,
     state: "waiting",
     index: 0,
-    total: retry ? 1 : prefs.count,
+    tracks,
+    copies: prefs.count,
+    total: retry ? 1 : prefs.count * (tracks?.length || 1),
     first,
     retry,
     dest: designMode ? "preview" : "result",
     body: structuredClone({
       description: retry ? retry.description : designMode ? desc : "",
-      lines: chosen,
+      lines: chosen.map(({ text, voice }) => ({ text, voice })),
       singlePass: retry
         ? (retry.singlePass ?? !!prefs.singlePass)
         : !!prefs.singlePass,
@@ -544,7 +554,8 @@ function runBatch(chosen, designMode, retry) {
 }
 function again(id) {
   const t = takes.find((x) => x.id === id);
-  runBatch(t.lines, !!t.description, t);
+  const line = project.lines.find((l) => l.recordings?.includes(id));
+  runBatch(t.lines, !!t.description, t, line ? [line] : undefined);
 }
 async function drain() {
   busy = true;
@@ -569,28 +580,57 @@ async function drain() {
         await waitForModel();
         j.rendering = true;
         goState();
+        const slot = Math.floor(i / j.copies);
         const t = await requestTake({
           ...j.body,
-          seed: j.first === null ? null : (j.first + i) % 2147483648,
+          ...(j.tracks
+            ? { lines: [j.body.lines[slot]], singlePass: false }
+            : {}),
+          seed:
+            j.first === null ? null : (j.first + (i % j.copies)) % 2147483648,
         });
         takes.unshift(t);
-        ids.push(t.id);
-        p[key] = ids;
-        p[j.dest] = t.id;
-        if (project === p) {
-          if (j.dest === "preview") preview = t;
-          else result = t;
-          if (page === (j.dest === "preview" ? "design" : "speech")) {
-            player();
-            $("#preview")?.scrollIntoView({ block: "nearest" });
-            if (!t.monitored && prefs.autoplay && !dlg.open)
-              $("#player .current audio,#preview .current audio")
-                ?.play()
-                .catch(() =>
-                  notify(tr("Нажмите воспроизведение", "Press play")),
-                );
+        if (j.tracks) {
+          const line = j.tracks[slot];
+          if (p.lines.includes(line)) {
+            (line.recordings ??= []).push(t.id);
+            if (!line.pinned) line.chosen = t.id;
           }
-        } else p.unread = true;
+          if (p !== project) p.unread = true;
+          else if (page === "speech" && p.editing && lines.includes(line)) {
+            const index = lines.indexOf(line);
+            refreshEdit(index);
+            if (
+              !t.monitored &&
+              prefs.autoplay &&
+              !dlg.open &&
+              line.chosen === t.id &&
+              j.total === 1
+            )
+              $$(".turn")
+                [index].querySelector("audio")
+                ?.play()
+                .catch(() => {});
+          }
+        } else {
+          ids.push(t.id);
+          p[key] = ids;
+          p[j.dest] = t.id;
+          if (project === p) {
+            if (j.dest === "preview") preview = t;
+            else result = t;
+            if (page === (j.dest === "preview" ? "design" : "speech")) {
+              player();
+              $("#preview")?.scrollIntoView({ block: "nearest" });
+              if (!t.monitored && prefs.autoplay && !dlg.open)
+                $("#player .current audio,#preview .current audio")
+                  ?.play()
+                  .catch(() =>
+                    notify(tr("Нажмите воспроизведение", "Press play")),
+                  );
+            }
+          } else p.unread = true;
+        }
         storeProjects();
         if (page === "history") collection($("#query").value);
         if (stopAfter) break;
@@ -645,6 +685,7 @@ function persist() {
   storeProjects();
 }
 function loadProject(p) {
+  selectedLines.clear();
   project = p;
   p.unread = false;
   lines = p.lines || [{ voice: "", text: "" }];

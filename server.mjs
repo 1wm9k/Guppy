@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib";
 import { pcmWave } from "./performance.mjs";
 import { installer } from "./install.mjs";
 import { manager } from "./models.mjs";
@@ -248,18 +249,110 @@ async function synthesize({ input, options }, seed, sampling, stream, emit) {
   return wav;
 }
 
-async function exportAudio({ id, format, speed, normalize }, res) {
-  const input = file("takes", id, "wav");
+// ZIP32, stored entries. Numbered ASCII names keep ordering across platforms.
+function dialogueZip(files, format) {
+  const local = [],
+    central = [];
+  let offset = 0;
+  files.forEach((bytes, i) => {
+    const name = Buffer.from(
+      "Line-" + String(i + 1).padStart(2, "0") + "." + format,
+    );
+    const h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50);
+    h.writeUInt16LE(20, 4);
+    h.writeUInt16LE(33, 12);
+    h.writeUInt32LE(crc32(bytes), 14);
+    h.writeUInt32LE(bytes.length, 18);
+    h.writeUInt32LE(bytes.length, 22);
+    h.writeUInt16LE(name.length, 26);
+    const dir = Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50);
+    dir.writeUInt16LE(20, 4);
+    h.copy(dir, 6, 4);
+    dir.writeUInt32LE(offset, 42);
+    local.push(h, name, bytes);
+    central.push(dir, name);
+    offset += h.length + name.length + bytes.length;
+  });
+  const directory = Buffer.concat(central),
+    end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, directory, end]);
+}
+
+async function exportAudio(
+  { id, parts, split, format, speed, normalize },
+  res,
+) {
   const mime = { wav: "audio/wav", mp3: "audio/mpeg", flac: "audio/flac" };
   if (
     typeof format !== "string" ||
     !Object.hasOwn(mime, format) ||
     !Number.isFinite(speed) ||
     speed < 0.5 ||
-    speed > 2 ||
-    !fs.existsSync(input)
+    speed > 2
   )
     throw Error("Invalid export parameters");
+
+  const entries = parts ?? [{ id, gap: 0 }];
+  if (!Array.isArray(entries) || !entries.length || entries.length > 80)
+    throw Error("Invalid dialogue");
+  let size = 0;
+  const inputs = entries.map(({ id, gap }) => {
+    if (
+      typeof id !== "string" ||
+      !Number.isInteger(gap) ||
+      gap < 0 ||
+      gap > 10000
+    )
+      throw Error("Invalid segment");
+    const input = file("takes", id, "wav");
+    size += fs.statSync(input).size + gap * 384;
+    if (size > 256 * 1024 * 1024) throw Error("Dialogue too large");
+    return { input, gap };
+  });
+  let data;
+  if (split) {
+    const files = [];
+    for (const { input } of inputs)
+      files.push(await encode(input, format, speed, normalize));
+    data = dialogueZip(files, format);
+  } else if (inputs.length === 1) {
+    data = await encode(inputs[0].input, format, speed, normalize);
+  } else {
+    let rate;
+    const blocks = [];
+    for (const [i, { input, gap }] of inputs.entries()) {
+      const part = turnAudio(await fs.promises.readFile(input));
+      rate ??= part.rate;
+      if (rate !== part.rate || rate > 192000)
+        throw Error("Inconsistent sample rate");
+      blocks.push(part.pcm);
+      if (i < inputs.length - 1 && gap)
+        blocks.push(Buffer.alloc(2 * Math.round((rate * gap) / 1000)));
+    }
+    const joined = path.join(root, randomUUID() + ".wav");
+    try {
+      await fs.promises.writeFile(joined, pcmWave(Buffer.concat(blocks), rate));
+      data = await encode(joined, format, speed, normalize);
+    } finally {
+      await fs.promises.rm(joined, { force: true });
+    }
+  }
+  res.writeHead(200, {
+    "content-type": split ? "application/zip" : mime[format],
+    "content-length": data.length,
+    "cache-control": "no-store",
+  });
+  res.end(data);
+}
+
+async function encode(input, format, speed, normalize) {
   const filters = [];
   if (speed !== 1) filters.push("atempo=" + speed);
   if (normalize) filters.push("loudnorm=I=-16:LRA=11:TP=-1.5");
@@ -287,13 +380,7 @@ async function exportAudio({ id, format, speed, normalize }, res) {
         { windowsHide: true, timeout: 90000 },
       );
     }
-    const data = await fs.promises.readFile(target);
-    res.writeHead(200, {
-      "content-type": mime[format],
-      "content-length": data.length,
-      "cache-control": "no-store",
-    });
-    res.end(data);
+    return await fs.promises.readFile(target);
   } finally {
     await fs.promises.rm(tmp, { force: true });
   }
@@ -364,6 +451,7 @@ const assets = {
   "/favicon.png": "public/favicon.png",
   "/favicon.svg": "public/favicon.svg",
   "/models.js": "public/models.js",
+  "/dialogue.js": "public/dialogue.js",
   "/studio.js": "public/studio.js",
   "/": "public/index.html",
   "/ui.js": "public/ui.js",

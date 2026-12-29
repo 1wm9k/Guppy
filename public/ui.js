@@ -99,7 +99,10 @@ function modal(title, content) {
 dlg.onclick = (e) => {
   if (e.target === dlg && !dlg.matches(":hover")) dlg.close();
 };
-dlg.onclose = () => dlg.replaceChildren();
+dlg.onclose = () => {
+  clearWaves(dlg);
+  dlg.replaceChildren();
+};
 function confirmEdit(fn) {
   if (!lines.some((l) => l.text.trim())) return fn();
   modal(
@@ -210,30 +213,37 @@ function focusLine(i) {
   $$(".turn").forEach((el, k) => el.classList.toggle("active", k === i));
 }
 function turns() {
+  clearWaves($("#turns"));
+  stopMix();
   $("#turns").innerHTML = lines
     .map(
       (l, i) =>
-        '<div class="turn"><div class="row"><button class="select" onclick="focusLine(' +
+        '<div class="turn"><div class="row">' +
+        (project.editing ? editCheck(i) : "") +
+        '<button class="select" onclick="focusLine(' +
         i +
         ');picker()">' +
         voiceBtn(l.voice) +
         '</button><span class="grow"></span>' +
-        (lines.length > 1
+        (project.editing ? '<div class="lineTools row"></div>' : "") +
+        (lines.length > 1 || project.editing
           ? tr(
               '<button title="Озвучить реплику" onclick="generate(',
               '<button title="Render line" onclick="generate(',
             ) +
             i +
             ')">' +
-            icon("play") +
-            tr(
-              '</button><button title="Удалить реплику" onclick="removeLine(',
-              '</button><button title="Remove line" onclick="removeLine(',
-            ) +
-            i +
-            ')">' +
-            icon("trash-2") +
-            "</button>"
+            icon(project.editing ? "audio-lines" : "play") +
+            (lines.length > 1
+              ? tr(
+                  '</button><button title="Удалить реплику" onclick="removeLine(',
+                  '</button><button title="Remove line" onclick="removeLine(',
+                ) +
+                i +
+                ')">' +
+                icon("trash-2") +
+                "</button>"
+              : "</button>")
           : "") +
         tr(
           '</div><div class="edit"><div aria-hidden="true"></div><textarea spellcheck="false" aria-label="Реплика ',
@@ -251,6 +261,7 @@ function turns() {
     a.onfocus = () => focusLine(i);
     a.oninput = () => {
       lines[i].text = a.value;
+      updateStale(i);
       mark(i);
       persist();
       count();
@@ -265,6 +276,7 @@ function turns() {
   });
   focusLine(active);
   handles();
+  refreshEdit();
   count();
   icons();
 }
@@ -280,7 +292,12 @@ function removeLine(i) {
 }
 function addLine() {
   if (lines.length >= 80) return notify(tr("До 80 реплик", "Up to 80 lines"));
-  if (lines.length === 1 && !lines[0].voice && voices.length >= 2)
+  if (
+    lines.length === 1 &&
+    !lines[0].voice &&
+    !lines[0].chosen &&
+    voices.length >= 2
+  )
     lines[0].voice = voices[0].id;
   const previous = lines.at(-1).voice;
   const next =
@@ -482,7 +499,7 @@ function samplingPanel() {
 }
 function speech() {
   ws.innerHTML =
-    '<div class="paper"><div class="scroll"><div id="turns"></div><button class="outline" onclick="addLine()" id="addLine">' +
+    '<div class="paper"><div id="editBar" class="row"></div><div class="scroll"><div id="turns"></div><button class="outline" onclick="addLine()" id="addLine">' +
     icon("plus") +
     tr(
       'Добавить спикера</button><div id="examples"><small>Начните с примера</small>',
@@ -661,11 +678,16 @@ function goState() {
     : icon("audio-lines") +
       (page === "design"
         ? tr("Создать пробу", "Generate preview")
-        : tr("Озвучить", "Generate")) +
+        : project.editing
+          ? selectedLines.size
+            ? tr("Выбранные", "Selected") + " · " + selectedLines.size
+            : tr("По репликам", "Render lines")
+          : tr("Озвучить", "Generate")) +
       (prefs.count > 1 ? " ×" + prefs.count : "") +
       " <kbd>" +
       esc(keyFor("generate").replace("Enter", "↵")) +
       "</kbd>";
+  if (project.editing && page === "speech") editProgress();
   icons();
 }
 async function generate(i) {
@@ -674,7 +696,11 @@ async function generate(i) {
     ? [{ voice: "", text: script }]
     : typeof i === "number"
       ? [lines[i]]
-      : lines.filter((l) => l.text.trim());
+      : lines.filter(
+          (l) =>
+            l.text.trim() &&
+            (!project.editing || !selectedLines.size || selectedLines.has(l)),
+        );
   if (designMode && !desc.trim()) {
     $("#desc").focus();
     return notify(
@@ -689,6 +715,8 @@ async function generate(i) {
       tr("Добавьте текст для озвучки", "Add some text to generate speech"),
     );
 
+  if (!designMode && project.editing)
+    return runBatch(chosen, false, null, chosen);
   return runBatch(chosen, designMode);
 }
 document.addEventListener("click", (e) => {
@@ -699,7 +727,8 @@ document.addEventListener("click", (e) => {
 function player() {
   clearWaves($("#player"));
   if ($("#preview")) clearWaves($("#preview"));
-  $("#player").innerHTML = page === "speech" && result ? deck(result) : "";
+  $("#player").innerHTML =
+    page === "speech" && !project.editing && result ? deck(result) : "";
   if ($("#preview") && preview)
     $("#preview").innerHTML =
       tr("<h3>Проба голоса</h3><small>", "<h3>Voice preview</h3><small>") +
@@ -869,6 +898,7 @@ function collection(q = "") {
   icons();
 }
 function show(next) {
+  stopMix();
   clearWaves(document);
   page = next;
   projectBar();

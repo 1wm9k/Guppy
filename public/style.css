@@ -1555,3 +1555,146 @@ input[type="checkbox"]:disabled {
     text-align: left;
   }
 }
+
+/* Per-line dialogue editing */
+#editBar {
+  padding: 12px 26px 0;
+  color: var(--secondary);
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#editBar.on {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+#editBar button,
+#editBar small,
+.turn .lineTools button,
+.pause {
+  font-size: 12px;
+}
+#editBar button,
+.lineTools button,
+#editBar + .scroll .turn > .row > button:not(.select) {
+  padding: 6px 8px;
+  gap: 6px;
+}
+#editBar [aria-pressed="true"],
+.pinTake[aria-pressed="true"],
+.version [aria-pressed="true"],
+.turn:has(.pickLine:checked) .select {
+  color: var(--ink);
+  background: var(--pale);
+}
+#editBar.on + .scroll .edit :is(div, textarea) {
+  min-height: 48px;
+}
+.pinTake[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.stale[hidden] {
+  display: none;
+}
+#editBar.on ~ #sampling :is(.dialogMode, #modeHint),
+#editBar [hidden],
+#auditionExport[hidden],
+#listenExport[hidden] {
+  display: none;
+}
+#editBar + .scroll {
+  padding-top: 14px;
+}
+#editBar.on + .scroll .turn > .row {
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.lineTools,
+.clip,
+.pause {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lineTools,
+.pause {
+  color: var(--secondary);
+}
+.clip {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.clip:empty,
+.lineStatus:empty {
+  display: none;
+}
+.clip .wave {
+  background: var(--soft);
+}
+.clip canvas {
+  height: 29px;
+}
+.pause {
+  margin-left: auto;
+  gap: 6px;
+  color: var(--muted);
+}
+.pause input {
+  width: 67px;
+  padding: 4px;
+  text-align: center;
+  border-radius: 7px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.turn.processing .lineStatus {
+  color: #638acc;
+}
+.stale {
+  color: #a95915;
+}
+[data-theme="dark"] .stale {
+  color: #f7b672;
+}
+.version {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.version > small {
+  display: block;
+  margin: 6px 10px;
+}
+#mixWave {
+  width: 100%;
+}
+@media (max-width: 750px) {
+  #editBar {
+    padding: 8px 8px 0;
+  }
+  #editBar button {
+    padding: 5px;
+  }
+  .lineTools {
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+  #editBar.on .grow {
+    display: none;
+  }
+  #editBar.on #mixPlay {
+    margin-left: auto;
+  }
+  #editBar.on #editSummary {
+    display: none;
+  }
+  #editBar.on + .scroll .lineTools {
+    justify-content: flex-end;
+  }
+  #editBar.on + .scroll .turn:has(.versions) .grow {
+    flex-basis: 100%;
+  }
+  #editBar.on + .scroll .select {
+    max-width: 65%;
+  }
+}
