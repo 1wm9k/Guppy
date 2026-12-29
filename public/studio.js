@@ -462,6 +462,9 @@ function queueMenu() {
   );
 }
 function runBatch(chosen, designMode, retry) {
+  if (modelInfo?.benchmarking)
+    return notify(tr("Идёт тест скорости", "Benchmark in progress"));
+  unlockMonitor();
   if (chosen.some((l) => l.voice && !get(l.voice)))
     return notify(tr("Замените удалённый голос", "Replace the deleted voice"));
   const first = retry || seed === "" ? null : Number(seed);
@@ -515,7 +518,7 @@ async function drain() {
         await waitForModel();
         j.rendering = true;
         goState();
-        const t = await api("render", {
+        const t = await requestTake({
           ...j.body,
           seed: j.first === null ? null : (j.first + i) % 2147483648,
         });
@@ -529,7 +532,7 @@ async function drain() {
           if (page === (j.dest === "preview" ? "design" : "speech")) {
             player();
             $("#preview")?.scrollIntoView({ block: "nearest" });
-            if (prefs.autoplay && !dlg.open)
+            if (!t.monitored && prefs.autoplay && !dlg.open)
               $("#player .current audio,#preview .current audio")
                 ?.play()
                 .catch(() =>
@@ -846,6 +849,21 @@ function wave(t, n = "", kind = "takes", current = false) {
     '"></canvas><small>–:––</small></div>'
   );
 }
+function timing(t) {
+  return t.metrics
+    ? '<small class="timing" title="' +
+        tr(
+          "Время синтеза / длительность аудио. Ниже 1 — быстрее реального времени.",
+          "Synthesis time / audio length. Below 1 is faster than real time.",
+        ) +
+        '">' +
+        t.metrics.elapsed.toFixed(1) +
+        tr(" с", " s") +
+        " · RTF " +
+        t.metrics.rtf.toFixed(2) +
+        "</small>"
+    : "";
+}
 function deck(t) {
   const list = project[page === "design" ? "previewList" : "resultList"];
   const items = list?.includes(t.id)
@@ -860,7 +878,11 @@ function deck(t) {
     (localStorage.guppyVolume || 1) +
     '" title="' +
     tr("Громкость", "Volume") +
-    '"><span class="grow"></span><span class="tools">' +
+    '"><span class="grow"></span>' +
+    '<span class="timingSlot">' +
+    timing(t) +
+    "</span>" +
+    '<span class="tools">' +
     takeTools(t) +
     "</span></div></div>"
   );
@@ -988,6 +1010,7 @@ function initWaves() {
         else result = t;
         persist();
         deck.querySelector(".tools").innerHTML = takeTools(t);
+        deck.querySelector(".timingSlot").innerHTML = timing(t);
         icons();
         old.redraw();
       }

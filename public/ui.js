@@ -963,6 +963,7 @@ function settings() {
  </select></label>
  </div></div>`;
   extraSettings();
+  performanceSettings();
   const row = document.createElement("label");
   row.innerHTML =
     tr("Модель", "Model") +

@@ -5,7 +5,7 @@ version = json.loads(Path('package.json').read_text(encoding='utf-8'))['version'
 dest=Path("dist/Guppy-x64.zip")
 dest.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(dest,'w',8) as z:
-  files=['START.bat','bootstrap.ps1','start.sh','install.mjs','dependencies.json','README.md','server.mjs','models.mjs','download.mjs','package.json','package-lock.json','node_modules/lucide/dist/umd/lucide.min.js','node_modules/lucide/LICENSE','node_modules/@fontsource-variable/manrope/LICENSE']
+  files=['START.bat','bootstrap.ps1','start.sh','install.mjs','dependencies.json','README.md','server.mjs','models.mjs','performance.mjs','download.mjs','package.json','package-lock.json','node_modules/lucide/dist/umd/lucide.min.js','node_modules/lucide/LICENSE','node_modules/@fontsource-variable/manrope/LICENSE']
   files.extend('node_modules/@fontsource-variable/manrope/files/manrope-'+lang+'-wght-normal.woff2' for lang in ['latin','cyrillic'])
   files.extend(str(p) for p in Path('public').glob('*') if p.is_file())
   for name in files:

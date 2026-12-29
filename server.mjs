@@ -1,3 +1,4 @@
+import { pcmWave } from "./performance.mjs";
 import { installer } from "./install.mjs";
 import { manager } from "./models.mjs";
 import http from "node:http";
@@ -90,7 +91,9 @@ async function voice(body) {
   return save("voices", { id, name, text, description, time: Date.now() });
 }
 let busy = false;
-async function render(body) {
+async function render(body, emit, trial = false) {
+  const started = performance.now(),
+    stream = models.streaming();
   const description = body.description ? required(body.description, 500) : "";
   if (
     !Array.isArray(body.lines) ||
@@ -150,18 +153,41 @@ async function render(body) {
       input,
       options,
       seed,
-      response_format: "wav",
+      ...(stream
+        ? { response_format: "pcm", stream_format: "audio" }
+        : { response_format: "wav" }),
       ...sampling,
     }),
     signal: AbortSignal.timeout(600000),
   });
   if (!r.ok) throw Error("Drama 3 • " + (await r.text()).slice(0, 350));
-  const wav = Buffer.from(await r.arrayBuffer());
+  let wav;
+  if (stream) {
+    const rate = Number(r.headers.get("x-audio-sample-rate") || 44100),
+      chunks = [];
+    for await (const data of r.body) {
+      const chunk = Buffer.from(data);
+      chunks.push(chunk);
+      emit?.({ pcm: chunk.toString("base64"), rate });
+    }
+    wav = pcmWave(Buffer.concat(chunks), rate);
+  } else wav = Buffer.from(await r.arrayBuffer());
   if (wav.length < 100 || wav.toString("ascii", 0, 4) !== "RIFF")
     throw Error("Сервер не вернул WAV");
+  const elapsed = (performance.now() - started) / 1000;
+  const offset = wav.indexOf("data", 36);
+  if (offset < 0 || offset + 8 > wav.length || !wav.readUInt32LE(28))
+    throw Error("Invalid WAV");
+  const duration =
+    Math.min(wav.length - offset - 8, wav.readUInt32LE(offset + 4)) /
+    wav.readUInt32LE(28);
+  if (!duration) throw Error("Empty WAV");
+  const metrics = { elapsed, duration, rtf: elapsed / duration };
+  if (trial) return metrics;
   const id = randomUUID();
   fs.writeFileSync(file("takes", id, "wav"), wav);
   return save("takes", {
+    metrics,
     id,
     time: Date.now(),
     description,
@@ -221,9 +247,67 @@ async function exportAudio({ id, format, speed, normalize }, res) {
     await fs.promises.rm(tmp, { force: true });
   }
 }
+let bench = null;
+async function benchmark(s) {
+  const original = s.tuning;
+  const alternative = {
+    ...original,
+    threads: original.threads > 5 ? Math.ceil(original.threads * 0.75) : 8,
+  };
+  async function measure() {
+    const state = await models.status();
+    const body = {
+      lines: [{ text: "The next train arrives in five minutes." }],
+      seed: 42783,
+    };
+    await render(body, null, true);
+    const times = [];
+    for (let i = 0; i < 2; i++)
+      times.push((await render(body, null, true)).rtf);
+    bench.results.push({
+      tuning: state.tuning,
+      rtf: (times[0] + times[1]) / 2,
+    });
+  }
+  async function use(tuning) {
+    await models.action({ action: "tune", tuning }, false);
+    for (let i = 0; i < 240; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const state = await models.status();
+      if (state.ready) return;
+      if (state.phase === "error") throw Error(state.error);
+    }
+    throw Error("Load timeout");
+  }
+  let changed = false;
+  try {
+    await measure();
+    bench.stage = 2;
+    changed = true;
+    await use(alternative);
+    await measure();
+    if (bench.results[1].rtf < bench.results[0].rtf) {
+      changed = false;
+      bench.winner = 1;
+    } else bench.winner = 0;
+  } catch (e) {
+    bench.error = e.message;
+  } finally {
+    if (changed)
+      try {
+        bench.stage = 3;
+        await use(original);
+      } catch (e) {
+        bench.error = e.message;
+      }
+    bench.stage = 0;
+    busy = false;
+  }
+}
 const models = manager(root, base, model);
 const setup = installer(root, models);
 const assets = {
+  "/performance.js": "public/performance.js",
   "/guppy-icon.svg": "public/guppy-icon.svg",
   "/favicon.ico": "public/favicon.png",
   "/favicon.png": "public/favicon.png",
@@ -261,6 +345,7 @@ http
       )
         return json({}, 403);
       if (req.method === "GET") {
+        if (url === "/api/benchmark") return json({ bench });
         if (url === "/api/install") return json(setup.state);
         if (url === "/" && !setup.state.ready) {
           res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -269,7 +354,11 @@ http
         if (url === "/api/data")
           return json({ voices: list("voices"), takes: list("takes") });
         if (url === "/api/status")
-          return json({ ...(await models.status()), busy });
+          return json({
+            ...(await models.status()),
+            busy,
+            benchmarking: !!bench?.stage,
+          });
         const m = url.match(/^\/(voices|takes)\/([a-f0-9-]{36})\.wav$/);
         const p = m
           ? file(m[1], m[2], "wav")
@@ -316,6 +405,15 @@ http
         !(url === "/api/model" && b.action === "browse")
       )
         return json({ error: "Setup required" }, 409);
+      if (url === "/api/benchmark") {
+        const s = await models.status();
+        if (busy || !s.ready || s.external || !models.canRender())
+          throw Error("Model unavailable");
+        busy = true;
+        bench = { stage: 1, results: [] };
+        void benchmark(s);
+        return json({ bench });
+      }
       if (url === "/api/model") return json(await models.action(b, busy));
       if (url === "/api/export") {
         await exportAudio(b, res);
@@ -340,6 +438,21 @@ http
         if (!models.canRender()) return json({ error: "Model not ready" }, 409);
         busy = true;
         try {
+          if (b.live && models.streaming()) {
+            res.writeHead(200, {
+              "content-type": "application/x-ndjson",
+              "cache-control": "no-store",
+            });
+            const emit = (x) => {
+              if (!res.destroyed) res.write(JSON.stringify(x) + "\n");
+            };
+            try {
+              emit({ take: await render(b, emit) });
+            } catch (e) {
+              emit({ error: e.message });
+            }
+            return res.end();
+          }
           return json(await render(b));
         } finally {
           busy = false;

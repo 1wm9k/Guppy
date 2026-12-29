@@ -13,9 +13,9 @@ Speech generation runs on your computer. Once the runtime and weights are in pla
 
 ![Writing a two-speaker dialogue with voice cues in Guppy](demo.gif)
 
-## Quick start · v1.1.0
+## Quick start · v1.2.0
 
-**[Download Guppy-x64.zip](https://github.com/1wm9k/Guppy/releases/download/v1.1.0/Guppy-x64.zip)** · about 190 KB · [Release notes](https://github.com/1wm9k/Guppy/releases/tag/v1.1.0)
+**[Download Guppy-x64.zip](https://github.com/1wm9k/Guppy/releases/download/v1.2.0/Guppy-x64.zip)** · about 198 KB · [Release notes](https://github.com/1wm9k/Guppy/releases/tag/v1.2.0)
 
 One ZIP works on both platforms. It includes the editor, local server and launchers. Choose **Guppy-x64.zip** under Assets. GitHub’s automatic source archives require a separate build step.
 
@@ -49,7 +49,16 @@ The downloader uses single-file [Jmica Drama 3 GGUF conversions for audio.cpp](h
 | Q3_K_S | 20.3 GB |
 | Q4_K_S | 24.6 GB |
 
-Q3_K_S was tested on Windows with an RTX 3060 (12 GB VRAM) and 32 GB of RAM. The default launch profile targets that setup. Other hardware may need different settings.
+Q3_K_S was tested on Windows with an RTX 3060 (12 GB VRAM) and 32 GB of RAM. On CUDA, Guppy estimates CPU expert placement from free VRAM before loading and GGUF size. Without NVIDIA memory information it falls back to 29 CPU expert layers. Increase that number if the model runs out of VRAM.
+
+### Performance
+
+Open **Settings → Performance** to change CPU threads, expert placement and engine options. Apply reloads the model. The speed test warms up two CPU thread counts, measures two takes each and keeps the lower average real-time factor (RTF). Allow several minutes for model reloads. Test clips stay out of history.
+
+- Each new take shows synthesis time and RTF. An RTF of 1.5 means six seconds of processing for four seconds of audio.
+- Offline mode reuses the most recent prompt for repeat takes by default. Reference prefix reuse and CUDA performance mode may change output even with a fixed seed. Codec overlap is optional.
+- Streaming mode disables offline prefill reuse. Enable live listening to hear incoming audio before the WAV is saved. Slow generation can cause gaps. Mute stops monitoring without cancelling synthesis.
+- External servers manage their own launch options.
 
 - Existing weights stay in place. If you move them, select the file again under **Settings → Model**.
 - Downloads resume from a `.partial` file and are verified with SHA-256. Avoid running two downloads into the same folder at once.
@@ -80,7 +89,7 @@ Settings include theme, interface language, autoplay, export defaults and keyboa
 | --- | --- |
 | `data/voices/` | Reference WAV files and voice metadata |
 | `data/takes/` | Generated WAV files and take metadata |
-| `data/model.json` | Selected model path and download preferences |
+| `data/model.json` | Model path, download preferences and engine settings |
 | `data/runtime.json` | Custom component location after installation |
 | Browser local storage | Workspaces, voice folders, presets, favorite and custom tags, shortcuts and preferences |
 

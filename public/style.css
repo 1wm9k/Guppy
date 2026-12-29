@@ -1465,3 +1465,32 @@ input[type="checkbox"]:disabled {
     display: none;
   }
 }
+#perf small {
+  display: block;
+  line-height: 1.55;
+  color: var(--secondary);
+  margin: 6px 0 16px;
+}
+#perf .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#perf label:has(input:disabled) {
+  opacity: 0.48;
+}
+.liveStop {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 80px;
+  background: var(--surface);
+  z-index: 100;
+}
+.timing {
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.deckTools:has(.timing) {
+  flex-wrap: wrap;
+}

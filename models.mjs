@@ -1,3 +1,4 @@
+import { defaults, validate, detect, launch } from "./performance.mjs";
 import net from "node:net";
 import fs from "node:fs";
 import path from "node:path";
@@ -70,6 +71,7 @@ export function manager(root, base, model) {
     file: "",
     external,
     catalog,
+    tuning: { ...defaults },
   };
   let child,
     job,
@@ -81,6 +83,7 @@ export function manager(root, base, model) {
         file: state.file,
         dir: state.dir,
         pending: state.pending,
+        tuning: state.tuning,
       }),
     );
     fs.renameSync(config + ".tmp", config);
@@ -102,8 +105,11 @@ export function manager(root, base, model) {
     check(file);
     const bin = path.resolve(process.env.DRAMA_BIN || "runtime/audio/" + exe);
     if (!fs.existsSync(bin)) throw Error("Missing audio.cpp: " + bin);
+    state.phase = "loading";
+    state.error = "";
     if (child) {
       const old = child;
+      child = null;
       await new Promise((resolve) => {
         old.once("exit", resolve);
         old.kill();
@@ -114,6 +120,9 @@ export function manager(root, base, model) {
       socket.once("error", () => reject(Error("Port 8893 is in use")));
       socket.listen(8893, "127.0.0.1", () => socket.close(resolve));
     });
+    state.gpu = await detect();
+    const profile = launch(state.tuning, state.gpu, file);
+    state.layers = profile.layers;
     state.file = file;
     state.pending = null;
     state.error = "";
@@ -137,20 +146,7 @@ export function manager(root, base, model) {
           "tts",
           "--family",
           "fish_drama3",
-          "--backend",
-          process.env.DRAMA_BACKEND || (win ? "cuda" : "vulkan"),
-          "--mode",
-          "offline",
-          "--threads",
-          "8",
-          "--idle-unload-ms",
-          "0",
-          "--session-option",
-          "moe_cpu_expert_layers=29",
-          "--session-option",
-          "fish_drama3.context_length=2048",
-          "--session-option",
-          "fish_drama3.codec_window_frames=32",
+          ...profile.args,
         ],
         {
           cwd,
@@ -187,6 +183,8 @@ export function manager(root, base, model) {
     try {
       if (fs.existsSync(config)) {
         const saved = JSON.parse(fs.readFileSync(config));
+        if (saved.tuning)
+          state.tuning = validate({ ...defaults, ...saved.tuning });
         state.file = saved.file;
         state.dir = saved.dir;
         state.pending = saved.pending;
@@ -202,7 +200,7 @@ export function manager(root, base, model) {
   }
   async function status() {
     const p = child;
-    if (external || p) {
+    if (external || (p && !changing)) {
       const ok = await probe().catch(() => false);
       if (external || p === child)
         state.phase = ok ? "ready" : external ? "external" : "loading";
@@ -226,6 +224,20 @@ export function manager(root, base, model) {
     if (changing || busy || job) throw Error("Busy");
     changing = true;
     try {
+      if (b.action === "tune") {
+        const next = validate(b.tuning);
+        if (state.pending) throw Error("Download pending");
+        state.tuning = next;
+        if (state.file)
+          try {
+            await start(state.file);
+          } catch (e) {
+            fail(e);
+            throw e;
+          }
+        else save();
+        return {};
+      }
       if (b.action === "use" && b.path) return (await start(b.path)) || {};
       if (b.action !== "download") throw Error("Choose a model");
       const item = catalog.find((i) => i.id === b.id);
@@ -264,6 +276,7 @@ export function manager(root, base, model) {
     init,
     status,
     action,
+    streaming: () => !external && state.tuning.stream,
     canRender: () => !changing && !job && (external || state.phase === "ready"),
   };
 }

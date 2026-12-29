@@ -80,7 +80,7 @@ async function pollModel() {
 async function waitForModel() {
   await refreshModel();
   try {
-    while (modelInfo.phase === "loading") {
+    while (modelInfo.phase === "loading" || modelInfo.benchmarking) {
       waiting = true;
       await new Promise((resolve) => setTimeout(resolve, 1500));
       await refreshModel();
