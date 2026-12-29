@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+# Guppy — Fish Audio Drama 3 GGUF WebUI
+
 Guppy is a local, browser-based speech editor for [Fish Audio Drama 3](https://huggingface.co/fishaudio/drama-3) powered by [audio.cpp](https://github.com/0xShug0/audio.cpp). Design a voice from a description, save it to your library, and use it across scenes with multiple speakers.
 
 Speech generation runs on your computer. Once the runtime and weights are in place, you can work offline. This is an independent project.
