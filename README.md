@@ -9,6 +9,8 @@ Guppy is a local, browser-based speech editor for [Fish Audio Drama 3](https://h
 
 Speech generation runs on your computer. Once the runtime and weights are in place, you can work offline. This is an independent project.
 
+![Writing a two-speaker dialogue with voice cues in Guppy](demo.gif)
+
 ## Quick start with a portable build
 
 [Download the latest release](https://github.com/1wm9k/Guppy/releases/latest) for your platform. Extract the ZIP to a writable folder. Portable builds include Node.js, FFmpeg, audio.cpp and the web interface. Download the model separately on first launch or point the studio to an existing file.
