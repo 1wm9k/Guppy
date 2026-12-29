@@ -1,0 +1,356 @@
+import { manager } from "./models.mjs";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID, randomInt } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+process.chdir(path.dirname(fileURLToPath(import.meta.url)));
+const base = process.env.DRAMA_URL || "http://127.0.0.1:8893",
+  model = process.env.DRAMA_MODEL || "drama3";
+const port = Number(process.env.PORT || 8894),
+  root = path.resolve(process.env.STUDIO_DATA || "data");
+const run = promisify(execFile),
+  idOK = (id) => /^[a-f0-9-]{36}$/.test(id);
+function file(k, id, ext = "json") {
+  if (!idOK(id) || !["voices", "takes"].includes(k))
+    throw Error("Неверная запись");
+  return path.join(root, k, id + "." + ext);
+}
+for (const k of ["voices", "takes"])
+  fs.mkdirSync(path.join(root, k), { recursive: true });
+const read = (k, id) => JSON.parse(fs.readFileSync(file(k, id), "utf8"));
+const list = (k) =>
+  fs
+    .readdirSync(path.join(root, k))
+    .filter((x) => x.endsWith(".json"))
+    .map((x) => read(k, x.slice(0, -5)))
+    .sort((a, b) => b.time - a.time);
+function save(k, item) {
+  const p = file(k, item.id);
+  fs.writeFileSync(p + ".tmp", JSON.stringify(item, null, 2));
+  fs.renameSync(p + ".tmp", p);
+  return item;
+}
+function required(x, max = 4000) {
+  if (typeof x !== "string" || !x.trim() || x.length > max)
+    throw Error("Проверьте текст и длину полей");
+  return x.trim();
+}
+async function voice(body) {
+  const id = randomUUID(),
+    name = required(body.name, 80),
+    text = required(body.text),
+    dest = file("voices", id, "wav");
+  let description = "";
+  if (body.take) {
+    const t = read("takes", body.take);
+    if (t.lines.length !== 1) throw Error("Выберите запись одного голоса");
+    description = t.description;
+    fs.copyFileSync(file("takes", t.id, "wav"), dest);
+  } else {
+    const tmp = dest + ".input";
+    try {
+      fs.writeFileSync(
+        tmp,
+        Buffer.from(required(body.audio, 36000000), "base64"),
+      );
+      await run(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-protocol_whitelist",
+          "file",
+          "-f",
+          "wav",
+          "-i",
+          tmp,
+          "-t",
+          "30",
+          "-ac",
+          "1",
+          "-ar",
+          "44100",
+          dest,
+        ],
+        { windowsHide: true, timeout: 30000 },
+      );
+    } catch {
+      fs.rmSync(dest, { force: true });
+      throw Error(
+        "Не удалось прочитать WAV. Проверьте файл и установку FFmpeg.",
+      );
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+  return save("voices", { id, name, text, description, time: Date.now() });
+}
+let busy = false;
+async function render(body) {
+  const description = body.description ? required(body.description, 500) : "";
+  if (
+    !Array.isArray(body.lines) ||
+    !body.lines.length ||
+    body.lines.length > 80
+  )
+    throw Error("Проверьте реплики");
+  const lines = body.lines.map((l) => ({
+    voice: l.voice || "",
+    text: required(l.text),
+  }));
+  const keys = [...new Set(lines.map((l) => l.voice))];
+  if (keys.length > 16) throw Error("Максимум 16 голосов");
+  if (keys.length > 1 && keys.includes(""))
+    throw Error("Для диалога с референсами выберите голос в каждой реплике");
+  const refs = keys.filter(Boolean).map((id, i) => ({
+    text: "<|speaker:" + i + "|> " + read("voices", id).text,
+    audio_path: file("voices", id, "wav"),
+  }));
+  const input =
+    (description ? "[" + description + "] " : "") +
+    lines
+      .map(
+        (l) =>
+          (refs.length ? "<|speaker:" + keys.indexOf(l.voice) + "|> " : "") +
+          l.text,
+      )
+      .join("\n");
+  const seed = body.seed == null ? randomInt(2147483647) : Number(body.seed);
+  if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647)
+    throw Error("Seed от 0 до 2147483647");
+  const sampling = {};
+  for (const [key, min, max, initial] of [
+    ["temperature", 0, 2, 1],
+    ["top_p", 0, 1, 0.9],
+    ["top_k", 1, 4097, 4097],
+    ["max_tokens", 1, 2048, 1024],
+  ]) {
+    const value = body.sampling?.[key] ?? initial;
+    if (
+      !Number.isFinite(value) ||
+      value < min ||
+      value > max ||
+      (min === 1 && !Number.isInteger(value))
+    )
+      throw Error(key + " ∈ [" + min + ", " + max + "]");
+    sampling[key] = value;
+  }
+  const options = refs.length
+    ? { multi_reference_cond: JSON.stringify(refs) }
+    : {};
+  const r = await fetch(base + "/v1/audio/speech", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      input,
+      options,
+      seed,
+      response_format: "wav",
+      ...sampling,
+    }),
+    signal: AbortSignal.timeout(600000),
+  });
+  if (!r.ok) throw Error("Drama 3 • " + (await r.text()).slice(0, 350));
+  const wav = Buffer.from(await r.arrayBuffer());
+  if (wav.length < 100 || wav.toString("ascii", 0, 4) !== "RIFF")
+    throw Error("Сервер не вернул WAV");
+  const id = randomUUID();
+  fs.writeFileSync(file("takes", id, "wav"), wav);
+  return save("takes", {
+    id,
+    time: Date.now(),
+    description,
+    lines,
+    seed,
+    sampling,
+  });
+}
+
+async function exportAudio({ id, format, speed, normalize }, res) {
+  const input = file("takes", id, "wav");
+  const mime = { wav: "audio/wav", mp3: "audio/mpeg", flac: "audio/flac" };
+  if (
+    typeof format !== "string" ||
+    !Object.hasOwn(mime, format) ||
+    !Number.isFinite(speed) ||
+    speed < 0.5 ||
+    speed > 2 ||
+    !fs.existsSync(input)
+  )
+    throw Error("Invalid export parameters");
+  const filters = [];
+  if (speed !== 1) filters.push("atempo=" + speed);
+  if (normalize) filters.push("loudnorm=I=-16:LRA=11:TP=-1.5");
+  const tmp = path.join(root, randomUUID() + "." + format);
+  try {
+    let target = input;
+    if (filters.length || format !== "wav") {
+      target = tmp;
+      await run(
+        "ffmpeg",
+        [
+          "-nostdin",
+          "-v",
+          "error",
+          "-i",
+          input,
+          ...(filters.length ? ["-af", filters.join(",")] : []),
+          "-ar",
+          "44100",
+          ...(format === "mp3"
+            ? ["-c:a", "libmp3lame", "-b:a", "192k"]
+            : ["-sample_fmt", "s16"]),
+          tmp,
+        ],
+        { windowsHide: true, timeout: 90000 },
+      );
+    }
+    const data = await fs.promises.readFile(target);
+    res.writeHead(200, {
+      "content-type": mime[format],
+      "content-length": data.length,
+      "cache-control": "no-store",
+    });
+    res.end(data);
+  } finally {
+    await fs.promises.rm(tmp, { force: true });
+  }
+}
+const models = manager(root, base, model);
+const assets = {
+  "/guppy-icon.svg": "public/guppy-icon.svg",
+  "/favicon.svg": "public/favicon.svg",
+  "/models.js": "public/models.js",
+  "/studio.js": "public/studio.js",
+  "/": "public/index.html",
+  "/ui.js": "public/ui.js",
+  "/style.css": "public/style.css",
+  "/tags.js": "public/tags.js",
+  "/icons.js": "node_modules/lucide/dist/umd/lucide.min.js",
+};
+for (const lang of ["latin", "cyrillic"])
+  assets["/" + lang + ".woff2"] =
+    "node_modules/@fontsource-variable/manrope/files/manrope-" +
+    lang +
+    "-wght-normal.woff2";
+http
+  .createServer(async (req, res) => {
+    const url = req.url;
+    function json(x, status = 200) {
+      res.writeHead(status, {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+      });
+      res.end(JSON.stringify(x));
+    }
+    try {
+      if (
+        !["127.0.0.1:" + port, "localhost:" + port].includes(
+          req.headers.host,
+        ) ||
+        (req.headers.origin &&
+          req.headers.origin !== "http://" + req.headers.host)
+      )
+        return json({}, 403);
+      if (req.method === "GET") {
+        if (url === "/api/data")
+          return json({ voices: list("voices"), takes: list("takes") });
+        if (url === "/api/status")
+          return json({ ...(await models.status()), busy });
+        const m = url.match(/^\/(voices|takes)\/([a-f0-9-]{36})\.wav$/);
+        const p = m
+          ? file(m[1], m[2], "wav")
+          : Object.hasOwn(assets, url) && assets[url];
+        if (!p || !fs.existsSync(p)) return json({}, 404);
+        const size = fs.statSync(p).size,
+          range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+        const start = Number(range?.[1] || 0),
+          end = Math.min(size - 1, Number(range?.[2] || size - 1));
+        if (start > end) return json({}, 416);
+        res.writeHead(range ? 206 : 200, {
+          "Content-Type": {
+            ".html": "text/html; charset=utf-8",
+            ".js": "text/javascript",
+            ".css": "text/css",
+            ".wav": "audio/wav",
+            ".woff2": "font/woff2",
+            ".svg": "image/svg+xml",
+          }[path.extname(p)],
+          "Accept-Ranges": "bytes",
+          "Content-Length": end - start + 1,
+          ...(range
+            ? { "Content-Range": "bytes " + start + "-" + end + "/" + size }
+            : {}),
+        });
+        return fs.createReadStream(p, { start, end }).pipe(res);
+      }
+      if (
+        req.method !== "POST" ||
+        req.headers["content-type"] !== "application/json"
+      )
+        return json({}, 403);
+      const chunks = [];
+      let n = 0;
+      for await (const chunk of req) {
+        if ((n += chunk.length) > 37000000) throw Error("Слишком большой файл");
+        chunks.push(chunk);
+      }
+      const b = JSON.parse(Buffer.concat(chunks));
+      if (url === "/api/model") return json(await models.action(b, busy));
+      if (url === "/api/export") {
+        await exportAudio(b, res);
+        return;
+      }
+      if (url === "/api/voice") return json(await voice(b));
+      if (url === "/api/render") {
+        if (busy) return json({ error: "Дождитесь предыдущей генерации" }, 409);
+        if (!models.canRender()) return json({ error: "Model not ready" }, 409);
+        busy = true;
+        try {
+          return json(await render(b));
+        } finally {
+          busy = false;
+        }
+      }
+      json({}, 404);
+    } catch (e) {
+      json(
+        {
+          error:
+            e.message === "fetch failed"
+              ? "Нет связи с Drama 3. Проверьте сервер."
+              : e.message,
+        },
+        400,
+      );
+    }
+  })
+  .on("error", async (e) => {
+    if (
+      e.code === "EADDRINUSE" &&
+      (await fetch(address + "/api/status")
+        .then((r) => r.json())
+        .then((d) => Array.isArray(d.catalog))
+        .catch(() => false))
+    )
+      return openBrowser();
+    throw e;
+  })
+  .listen(port, "127.0.0.1", async () => {
+    console.log(address);
+    await models.init();
+    openBrowser();
+  });
+const address = "http://127.0.0.1:" + port;
+function openBrowser() {
+  if (process.argv.includes("--open"))
+    execFile(
+      process.platform === "win32" ? "explorer.exe" : "xdg-open",
+      [address],
+      () => {},
+    );
+}

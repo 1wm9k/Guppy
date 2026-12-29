@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="180 66 664 664" role="img"><title>Guppy</title><defs>
+<linearGradient id="reef" gradientUnits="userSpaceOnUse" x1="265" y1="310" x2="768" y2="573">
+<stop stop-color="#fc885e"/><stop offset=".26" stop-color="#ef438d"/><stop offset=".515" stop-color="#7543ce"/><stop offset=".77" stop-color="#2aa5d6"/><stop offset="1" stop-color="#39dbc7"/>
+</linearGradient></defs>
+<g fill="url(#reef)" fill-rule="evenodd">
+<path d="M298 277Q307 272 312 280C357 354 357 446 312 520Q307 529 298 524C250 499 209 458 189 416Q182 401 189 387C211 343 251 302 298 277ZM292 376.5a22.2 22.2 0 1 0-44.4 0 22.2 22.2 0 1 0 44.4 0"/>
+<path d="M350 251.5a30.6 30.6 0 0 1 61.2 0v292.2a30.6 30.6 0 0 1-61.2 0V487C371 430 371 369 350 312Z"/>
+<rect x="437.8" y="181.3" width="61.2" height="433" rx="30.6"/>
+<rect x="525" y="236" width="58.2" height="324.8" rx="29.1"/>
+<path d="M608.7 324a26.9 26.9 0 0 1 53.8 0v29Q662.5 364 674 360C699 352 704 311 733 277C758 247 793 228 828 226C838 225 842 234 835 242C810 269 811 301 808 326Q802 377 761.5 400Q802 422 808 475C811 501 810 531 835 558C842 566 838 575 828 574C792 571 758 553 733 523C704 488 699 448 674 439.5Q662.5 435 662.5 446V472.7a26.9 26.9 0 0 1-53.8 0Z"/>
+</g></svg>

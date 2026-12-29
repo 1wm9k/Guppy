@@ -1,0 +1,15 @@
+{
+  "name": "guppy",
+  "version": "1.0.0",
+  "description": "Local voice studio for Drama 3 and audio.cpp",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "keywords": ["tts", "fish-audio", "drama-3", "voice-cloning"],
+  "author": "1wm9k",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "lucide": "^0.468.0"
+  },
+  "private": true
+}
