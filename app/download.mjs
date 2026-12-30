@@ -7,6 +7,18 @@ import bundled from "./catalog.json" with { type: "json" };
 export const catalog = [...bundled];
 
 export async function download(item, dir, state, signal) {
+  // Publish the primary GGUF last so discovery cannot pick up a partial package.
+  let offset = 0;
+  let file;
+  for (const part of [...(item.assets || []), item]) {
+    state.phase = "download";
+    file = await downloadFile(part, dir, state, signal, offset);
+    offset += part.size;
+  }
+  return file;
+}
+
+async function downloadFile(item, dir, state, signal, base) {
   const dest = dir + "/" + item.name,
     part = dest + ".partial";
   const exists = fs.existsSync(dest);
@@ -21,7 +33,7 @@ export async function download(item, dir, state, signal) {
     throw Error("Insufficient disk space");
   const start = Date.now(),
     offset = pos;
-  state.bytes = pos;
+  state.bytes = base + pos;
   if (!exists) {
     const handle = await open(part, "a");
     try {
@@ -58,7 +70,7 @@ export async function download(item, dir, state, signal) {
               n += bytesWritten;
               pos += bytesWritten;
             }
-            state.bytes = pos;
+            state.bytes = base + pos;
             state.rate = ((pos - offset) * 1000) / (Date.now() - start + 1);
           }
           if (pos !== end + 1) throw Error("Incomplete response");

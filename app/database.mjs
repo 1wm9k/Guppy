@@ -1,3 +1,10 @@
+import {
+  upgradeV2,
+  upgradeLine,
+  importHistory,
+  upgradeStudio,
+  upgradeWorkspace,
+} from "./migrations.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { DatabaseSync, backup } from "node:sqlite";
 import { randomUUID, createHash } from "node:crypto";
@@ -31,8 +38,7 @@ function merge(key, a, b) {
       keys: { ...b.keys, ...a.keys },
       modelPresets: { ...a.modelPresets },
     };
-    for (const k of ["presets", "stars", "custom"])
-      prefs[k] = union(a[k], b[k]);
+    for (const k of ["stars", "custom"]) prefs[k] = union(a[k], b[k]);
     for (const [k, v] of Object.entries(b.modelPresets || {}))
       if (/^[a-z0-9_]+$/.test(k))
         prefs.modelPresets[k] = union(a.modelPresets?.[k], v);
@@ -105,7 +111,7 @@ export function database(root) {
     return file;
   }
   const version = sql("PRAGMA user_version").get().user_version;
-  if (version > 1) throw Error("Guppy database requires a newer release");
+  if (version > 2) throw Error("Guppy database requires a newer release");
   if (!version) {
     transaction(() => {
       db.exec(`
@@ -147,6 +153,13 @@ export function database(root) {
     snapshot("migration");
     config("initialBackup", true);
   }
+  if (version < 2) {
+    if (version === 1) snapshot("before-1.4.3");
+    transaction(() => {
+      upgradeV2({ sql, root, getProject, list });
+      db.exec("PRAGMA user_version=2");
+    });
+  }
   function setting(key, value) {
     sql(
       "INSERT INTO settings VALUES (?,?,1) ON CONFLICT(key) DO UPDATE SET value=excluded.value,rev=rev+1 WHERE value<>excluded.value",
@@ -163,7 +176,7 @@ export function database(root) {
     };
   }
   function putProject(p, bump = true) {
-    const { lines, ...meta } = p;
+    const { lines, ...meta } = upgradeWorkspace(p);
     if (
       !validId(p.id) ||
       typeof p.name !== "string" ||
@@ -182,7 +195,7 @@ export function database(root) {
       if (!validId(l.uid) || seen.has(l.uid) || typeof l.text !== "string")
         throw Error("Invalid line");
       seen.add(l.uid);
-      write.run(p.id, l.uid, i, stringify(l));
+      write.run(p.id, l.uid, i, stringify(upgradeLine(l)));
     }
     for (const { id } of sql("SELECT id FROM lines WHERE workspace=?").all(
       p.id,
@@ -211,7 +224,8 @@ export function database(root) {
         throw Error("Invalid browser projects");
       for (const p of projects.items) {
         if (!p.lines?.length) p.lines = [{ voice: "", text: "" }];
-        for (const l of p.lines) l.uid ??= randomUUID();
+        for (const l of p.lines) upgradeLine(l).uid ??= randomUUID();
+        upgradeWorkspace(p);
         const previous = getProject(p.id);
         if (previous) {
           const comparable = (x) =>
@@ -223,6 +237,7 @@ export function database(root) {
           p.name += " (import)";
         }
         putProject(p);
+        importHistory(p, sql);
       }
     }
     for (const k of keys) {
@@ -234,7 +249,14 @@ export function database(root) {
             : get(k);
       if (v == null) continue;
       const prev = sql("SELECT value FROM settings WHERE key=?").get(k);
-      setting(k, merge(k, prev && JSON.parse(prev.value), v));
+      setting(
+        k,
+        merge(
+          k,
+          prev && JSON.parse(prev.value),
+          k === "studio" ? upgradeStudio(v) : v,
+        ),
+      );
     }
     sql("INSERT INTO imports VALUES(?,?)").run(hash, stringify(raw));
     return true;
@@ -295,7 +317,8 @@ export function database(root) {
           }
           throw Object.assign(Error("Conflict: " + key), { status: 409 });
         }
-        if (!project) setting(key, value);
+        if (!project)
+          setting(key, key === "studio" ? upgradeStudio(value) : value);
         else if (value === null) {
           if (
             sql("SELECT count(*) n FROM workspaces").get().n <= 1 ||

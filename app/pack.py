@@ -1,12 +1,15 @@
 from pathlib import Path
 import zipfile
+import json
 
 root = Path(__file__).resolve().parent.parent
 dest = root / "dist/Guppy-x64.zip"
 dest.parent.mkdir(exist_ok=True)
 files = ["START.bat", "start.sh", "README.md"]
+files.extend(p.relative_to(root).as_posix() for p in sorted((root / "app/tts").rglob("*"))
+             if p.is_file() and p.suffix in {".json", ".mjs"})
 files.extend("app/" + name for name in (
-    "bootstrap.ps1", "install.mjs", "dependencies.json", "server.mjs", "database.mjs", "queue.mjs",
+    "bootstrap.ps1", "install.mjs", "dependencies.json", "server.mjs", "database.mjs", "migrations.mjs", "queue.mjs",
     "models.mjs", "performance.mjs", "download.mjs", "catalog.json",
     "catalog.mjs", "previews.mjs", "previews.json", "package.json",
     "package-lock.json", "node_modules/lucide/dist/umd/lucide.min.js",
@@ -21,6 +24,8 @@ files.extend(
     if p.is_file() and p.suffix in {".js", ".css", ".html", ".svg", ".png"}
 )
 
+files.extend("previews/" + key for key in json.loads((root / "app/previews.json").read_text()))
+
 with zipfile.ZipFile(dest, "w") as archive:
     for name in files:
         info = zipfile.ZipInfo("Guppy/" + name)
@@ -30,7 +35,7 @@ with zipfile.ZipFile(dest, "w") as archive:
         if name == "README.md":
             content = content.replace(
                 b"(public/demo.gif)",
-                b"(https://raw.githubusercontent.com/1wm9k/Guppy/v1.4.1/public/demo.gif)",
+                b"(https://raw.githubusercontent.com/1wm9k/Guppy/v1.4.3/public/demo.gif)",
             )
         if name.endswith(".sh"):
             content = content.replace(b"\r\n", b"\n")

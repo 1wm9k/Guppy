@@ -141,6 +141,7 @@ const storage = (() => {
     for (const name of [
       "tags",
       "performance",
+      "profiles",
       "studio",
       "dialogue",
       "voices",

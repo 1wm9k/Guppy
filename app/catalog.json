@@ -101,5 +101,128 @@
     "size": 2817000064,
     "sha": "b86e03d1d2077bbaed157ab7a7fc646c3e309e69afa52c5e1c86b622b4715057",
     "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF/qwen3-tts-12hz-1.7b-voicedesign-q8_0.gguf"
+  },
+  {
+    "id": "omnivoice_q8_0",
+    "family": "omnivoice",
+    "quant": "Q8_0",
+    "size": 1350296096,
+    "sha": "0e5a721edd1b08d9067ef66f40ded609a6b14f5a8445c703f9869736cabd350a",
+    "name": "omnivoice-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/OmniVoice-GGUF/omnivoice-q8_0.gguf"
+  },
+  {
+    "id": "omnivoice_f16",
+    "family": "omnivoice",
+    "quant": "F16",
+    "size": 1639556448,
+    "sha": "cec92925cddef7d8ef33a462155b268a662a15a9ebd40cb5a284ccc1179d6a08",
+    "name": "omnivoice-f16.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/OmniVoice-GGUF/omnivoice-f16.gguf"
+  },
+  {
+    "id": "omnivoice_bf16",
+    "family": "omnivoice",
+    "quant": "BF16",
+    "size": 1639556288,
+    "sha": "a5e0b148274f1bd719dd9e30b2d400671e587b0457a9c7e8840cfe7be94c5b62",
+    "name": "omnivoice-bf16.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/OmniVoice-GGUF/omnivoice-bf16.gguf"
+  },
+  {
+    "id": "voxcpm2_q8_0",
+    "family": "voxcpm2",
+    "quant": "Q8_0",
+    "size": 2955007488,
+    "sha": "8df1faf274e1bdeedef1fd9ddd6aba6632536f66f2e080991d2352af35ceef72",
+    "name": "voxcpm2-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/VoxCPM2-GGUF/voxcpm2-q8_0.gguf"
+  },
+  {
+    "id": "voxcpm2_orig",
+    "family": "voxcpm2",
+    "quant": "ORIG",
+    "size": 4960723200,
+    "sha": "30dfeb1f74a8d7efb893ae625f3c4ec9651b2dd8c22d5e40dc08ced2aa9cac89",
+    "name": "voxcpm2-orig.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/VoxCPM2-GGUF/voxcpm2-orig.gguf"
+  },
+  {
+    "id": "voxcpm2_bf16",
+    "family": "voxcpm2",
+    "quant": "BF16",
+    "size": 4772295296,
+    "sha": "dc48028ebf08b9fd2456cbf5fa1ab52568d16660e34d0fa418c35e251ca1ecab",
+    "name": "voxcpm2-bf16.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/VoxCPM2-GGUF/voxcpm2-bf16.gguf"
+  },
+  {
+    "id": "supertonic_q8_0",
+    "family": "supertonic",
+    "quant": "Q8_0",
+    "size": 193181124,
+    "sha": "9afe45ae82a5ffa0a4f0ec4d375ad280a7a2c126e8e1d0699d90514eabc7b918",
+    "name": "supertonic-3-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Supertonic-3-GGUF/supertonic-3-q8_0.gguf"
+  },
+  {
+    "id": "supertonic_orig",
+    "family": "supertonic",
+    "quant": "ORIG",
+    "size": 454076228,
+    "sha": "ceede06706a11590dd055220152b44c37a5fb8ac33bb61e19a334e5258901b09",
+    "name": "supertonic-3-orig.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Supertonic-3-GGUF/supertonic-3-orig.gguf"
+  },
+  {
+    "id": "supertonic_f16",
+    "family": "supertonic",
+    "quant": "F16",
+    "size": 312785732,
+    "sha": "7a44c47d1f387e4fb163e2eed9615b58470c77e26ac8b2b1a6be49dfb8670899",
+    "name": "supertonic-3-f16.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Supertonic-3-GGUF/supertonic-3-f16.gguf"
+  },
+  {
+    "id": "cosyvoice3_q8_0",
+    "family": "cosyvoice3",
+    "quant": "Q8_0",
+    "size": 2257658336,
+    "sha": "d13bd731ead92d6d514d5749d9b59ea1b3ae735569fa46978250caaf5c983133",
+    "name": "cosyvoice3-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/CosyVoice3-GGUF/cosyvoice3-q8_0.gguf"
+  },
+  {
+    "id": "cosyvoice3_f32",
+    "family": "cosyvoice3",
+    "quant": "F32",
+    "size": 6995036864,
+    "sha": "68f8242bab325e8de1c80e179444b1f758248951d4283d8124e03fe182e74f34",
+    "name": "cosyvoice3-f32.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/CosyVoice3-GGUF/cosyvoice3-f32.gguf"
+  },
+  {
+    "id": "xtts_v2_q8_0",
+    "ggufName": "XTTS v2 GPT",
+    "family": "xtts_v2",
+    "quant": "Q8_0",
+    "name": "xtts-v2-gpt-q8_0.gguf",
+    "size": 491865632,
+    "sha": "4ab27baa84418c974e3a8aadfba4f5af2cda5e912df8c7b4e40c9cfaf030328c",
+    "url": "https://huggingface.co/onicubag/xTTSv2-GGUF/resolve/e7e11a2d65a7a1b1284a7dd6433d278a6b86f703/q8_0/xtts-v2-gpt-q8_0.gguf",
+    "assets": [
+      {
+        "name": "xtts-v2-vocoder-f16.gguf",
+        "size": 76195712,
+        "sha": "974fa63a7331b17c76ac706b9eee66514da68ab2b3b4d0d53d53ebd9cf330a8f",
+        "url": "https://huggingface.co/onicubag/xTTSv2-GGUF/resolve/e7e11a2d65a7a1b1284a7dd6433d278a6b86f703/q8_0/xtts-v2-vocoder-f16.gguf"
+      },
+      {
+        "name": "mel_norms.bin",
+        "size": 320,
+        "sha": "c8d1452681391f3a4ea084d606b8f560f555fcb4f3ac9274839b75d12bd1af7e",
+        "url": "https://huggingface.co/onicubag/xTTSv2-GGUF/resolve/e7e11a2d65a7a1b1284a7dd6433d278a6b86f703/q8_0/mel_norms.bin"
+      }
+    ]
   }
 ]

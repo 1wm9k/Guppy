@@ -35,6 +35,17 @@
 
 # Only bundled speaker samples listed in previews.json
 /previews/**
+!/previews/supertonic/
+!/previews/supertonic/F1.mp3
+!/previews/supertonic/F2.mp3
+!/previews/supertonic/F3.mp3
+!/previews/supertonic/F4.mp3
+!/previews/supertonic/F5.mp3
+!/previews/supertonic/M1.mp3
+!/previews/supertonic/M2.mp3
+!/previews/supertonic/M3.mp3
+!/previews/supertonic/M4.mp3
+!/previews/supertonic/M5.mp3
 !/previews/gigaedge_tts/
 !/previews/qwen3_tts/
 !/previews/gigaedge_tts/voice_1.mp3
@@ -111,3 +122,4 @@ __pycache__/
 Thumbs.db
 [Dd]esktop.ini
 $RECYCLE.BIN/
+/AGENTS.md

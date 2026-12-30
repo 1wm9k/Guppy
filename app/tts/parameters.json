@@ -1,0 +1,106 @@
+{
+  "synthesisSpeed": {
+    "label": [
+      "Темп",
+      "Speed"
+    ],
+    "min": 0.25,
+    "max": 4,
+    "step": 0.05,
+    "hint": [
+      "Темп синтеза, 1 — обычный.",
+      "Synthesis speed. 1 is normal."
+    ],
+    "type": "number",
+    "engineKey": "speed"
+  },
+  "gain_db": {
+    "label": [
+      "Усиление, дБ",
+      "Gain, dB"
+    ],
+    "min": -60,
+    "max": 40,
+    "step": 1,
+    "hint": [
+      "Высокие значения могут вызвать искажения.",
+      "High gain may cause clipping."
+    ],
+    "type": "number"
+  },
+  "noise_scale": {
+    "label": [
+      "Вариативность",
+      "Variation"
+    ],
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "hint": [
+      "Выше — больше вариаций звучания.",
+      "Higher values add vocal variation."
+    ],
+    "type": "number"
+  },
+  "sentence_pause_ms": {
+    "label": [
+      "Пауза, мс",
+      "Pause, ms"
+    ],
+    "min": 0,
+    "max": 5000,
+    "step": 10,
+    "hint": [
+      "Между предложениями в реплике.",
+      "Between sentences within one line."
+    ],
+    "type": "integer"
+  },
+  "temperature": {
+    "label": "Temperature",
+    "min": 0,
+    "max": 2,
+    "step": 0.01,
+    "hint": [
+      "Ниже — более предсказуемая речь. Выше — больше вариаций, но возможны артефакты.",
+      "Lower values are more predictable. Higher values add variety but may cause artifacts."
+    ],
+    "type": "number"
+  },
+  "top_p": {
+    "label": "Top P",
+    "min": 0,
+    "max": 1,
+    "step": 0.01,
+    "hint": [
+      "Оставляет варианты с заданной суммарной вероятностью. Чем ниже, тем уже выбор.",
+      "Keeps candidates up to this cumulative probability. Lower values narrow the choice."
+    ],
+    "type": "number"
+  },
+  "top_k": {
+    "label": "Top K",
+    "min": 1,
+    "max": 4097,
+    "step": 1,
+    "hint": [
+      "Число вариантов после Top P. 4097 снимает ограничение. При малых значениях возможны длинные паузы.",
+      "Candidates kept after Top P. 4097 disables the limit. Small values may cause long silences."
+    ],
+    "type": "integer"
+  },
+  "max_tokens": {
+    "label": [
+      "Лимит кадров",
+      "Frame limit"
+    ],
+    "min": 1,
+    "max": 2048,
+    "step": 1,
+    "hint": [
+      "Потолок на фрагмент, около 21,5 кадра в секунду. Малый лимит может оборвать речь. Доступную длину ограничивает контекст.",
+      "Maximum per chunk at about 21.5 frames per second. Low values may cut speech short. Context limits apply."
+    ],
+    "type": "integer"
+  }
+}

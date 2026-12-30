@@ -1,3 +1,5 @@
+const packageSize = (c) =>
+  c.size + (c.assets || []).reduce((n, f) => n + f.size, 0);
 const filters = {
   query: "",
   lang: "",
@@ -12,7 +14,7 @@ let directoryData,
 const repoOf = (c) =>
   c.url.split("/resolve/")[0].replace("https://huggingface.co/", "");
 const statsOf = (c) => directoryData?.stats[repoOf(c)];
-const langsOf = (c) => directoryData?.languages[c.family] || [];
+const langsOf = (c) => itemProfile(c).languages;
 const labels = () => ({
   clone: tr("Клонирование", "Cloning"),
   design: tr("Дизайн голоса", "Voice design"),
@@ -21,13 +23,13 @@ const labels = () => ({
   style: tr("Стиль речи", "Speaking style"),
 });
 function capabilities(c) {
+  const p = itemProfile(c);
   return [
-    canClone(c) && "clone",
-    canDesign(c) && "design",
-    (c.family === "gigaedge_tts" || c.variant?.endsWith("CustomVoice")) &&
-      "builtin",
-    c.family.startsWith("fish_") && "cues",
-    c.variant?.endsWith("CustomVoice") && "style",
+    p.reference && "clone",
+    p.design && "design",
+    p.speakers && "builtin",
+    p.cues && "cues",
+    p.style && "style",
   ].filter(Boolean);
 }
 function repoLink(c) {
@@ -52,7 +54,7 @@ function inspectCatalog(id) {
   const installed = modelInfo.items.find((i) => i.catalogId === id);
   modal(
     modelName(c),
-    `<small>${weight(c.size)} · ${capabilities(c)
+    `<small>${weight(packageSize(c))} · ${capabilities(c)
       .map((k) => labels()[k])
       .join(" · ")}</small>
     ${catalogDetails(c)}
@@ -84,7 +86,7 @@ function catalogDetails(c) {
     ${repoLink(c)}
     ${stat?.modified ? `<small>${tr("Обновлён", "Updated")} ${new Date(stat.modified).toLocaleDateString(locale)}</small>` : ""}
     <a target="_blank" rel="noopener noreferrer" href="${c.url.replace("/resolve/", "/blob/")}">${esc(c.name)} ↗</a>
-    ${c.variant ? `<a target="_blank" rel="noopener noreferrer" href="https://huggingface.co/Qwen/Qwen3-TTS-12Hz-${c.variant}">${tr("Исходная модель Qwen", "Original Qwen model")} ↗</a>` : ""}
+    ${itemProfile(c).original ? `<a target="_blank" rel="noopener noreferrer" href="${itemProfile(c).original}${c.variant}">${tr("Исходная модель", "Original model")} ↗</a>` : ""}
     <details><summary>${tr("Языки", "Languages")} · ${langsOf(c).length}</summary>
       ${langsOf(c)
         .map((k) => names.of(k))
@@ -118,7 +120,7 @@ function fillLanguages() {
   const el = $('[data-filter="lang"]');
   if (!el || !directoryData) return;
   const names = new Intl.DisplayNames([locale], { type: "language" });
-  const codes = [...new Set(Object.values(directoryData.languages).flat())];
+  const codes = [...new Set(allProfiles.flatMap((p) => p.languages))];
   el.length = 1;
   for (const k of codes.sort((a, b) =>
     names.of(a).localeCompare(names.of(b), locale),
@@ -188,11 +190,11 @@ function filterModels() {
     .split(/[\s._-]+/)
     .filter(Boolean);
   for (const c of modelInfo.catalog) {
-    const key = c.variant || c.family,
+    const key = itemProfile(c).key,
       features = capabilities(c);
     if (filters.lang && directoryData && !langsOf(c).includes(filters.lang))
       continue;
-    if (filters.size && c.size > Number(filters.size) * 1e9) continue;
+    if (filters.size && packageSize(c) > Number(filters.size) * 1e9) continue;
     if (filters.feature && !features.includes(filters.feature)) continue;
     const search = normal(
       [modelName(c), c.name, repoOf(c), ...features.map((k) => fields[k])].join(
@@ -216,8 +218,8 @@ function filterModels() {
         downloads: stat?.downloads,
         likes: stat?.likes,
         newest: Date.parse(stat?.modified),
-        size: -c.size,
-        large: c.size,
+        size: -packageSize(c),
+        large: packageSize(c),
       }[filters.sort] || 0
     );
   };

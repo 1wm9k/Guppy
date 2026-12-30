@@ -1,0 +1,133 @@
+{
+  "family": "qwen3_tts",
+  "name": "Qwen3-TTS",
+  "original": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-",
+  "detector": "qwen",
+  "perLine": true,
+  "samplingInOptions": true,
+  "parameters": {
+    "temperature": {
+      "default": 0.9,
+      "min": 0.01
+    },
+    "top_p": {
+      "default": 1,
+      "min": 0.01
+    },
+    "top_k": {
+      "default": 50,
+      "hint": [
+        "Число вариантов для выбора токена.",
+        "Number of candidate tokens."
+      ]
+    },
+    "max_tokens": {
+      "default": 1024,
+      "hint": [
+        "Лимит токенов на фрагмент.",
+        "Token limit per segment."
+      ]
+    },
+    "language": {
+      "type": "select",
+      "label": [
+        "Язык речи",
+        "Speech language"
+      ],
+      "choices": "languages",
+      "default": "auto",
+      "controlId": "qLanguage"
+    }
+  },
+  "variants": {
+    "0.6B-Base": {
+      "adapter": "reference",
+      "reference": "required",
+      "voiceGroup": "Qwen3-TTS Base"
+    },
+    "1.7B-Base": {
+      "adapter": "reference",
+      "reference": "required",
+      "voiceGroup": "Qwen3-TTS Base"
+    },
+    "1.7B-CustomVoice": {
+      "adapter": "builtin",
+      "style": true,
+      "voiceGroup": "Qwen3-TTS CustomVoice",
+      "speakers": {
+        "vivian": {
+          "name": "Vivian",
+          "language": "zh",
+          "female": true,
+          "hue": 342
+        },
+        "serena": {
+          "name": "Serena",
+          "language": "zh",
+          "female": true,
+          "hue": 169
+        },
+        "uncle_fu": {
+          "name": "Uncle Fu",
+          "language": "zh",
+          "female": false,
+          "hue": 32
+        },
+        "dylan": {
+          "name": "Dylan",
+          "language": "zh",
+          "female": false,
+          "hue": 208
+        },
+        "eric": {
+          "name": "Eric",
+          "language": "zh",
+          "female": false,
+          "hue": 85
+        },
+        "ryan": {
+          "name": "Ryan",
+          "language": "en",
+          "female": false,
+          "hue": 260
+        },
+        "aiden": {
+          "name": "Aiden",
+          "language": "en",
+          "female": false,
+          "hue": 11
+        },
+        "ono_anna": {
+          "name": "Ono Anna",
+          "language": "ja",
+          "female": true,
+          "hue": 307
+        },
+        "sohee": {
+          "name": "Sohee",
+          "language": "ko",
+          "female": true,
+          "hue": 191
+        }
+      },
+      "alternate": "ryan"
+    },
+    "1.7B-VoiceDesign": {
+      "adapter": "design",
+      "design": true,
+      "inlineDesign": true
+    }
+  },
+  "languages": [
+    "zh",
+    "en",
+    "ja",
+    "ko",
+    "de",
+    "fr",
+    "ru",
+    "pt",
+    "es",
+    "it"
+  ]
+}

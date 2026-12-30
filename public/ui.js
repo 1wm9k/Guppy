@@ -88,7 +88,7 @@ async function api(url, body) {
 const get = (id) => voices.find((v) => v.id === id);
 const avatar = (id) =>
   '<span class="orb" style="--h:' +
-  (speakerInfo[id]?.[2] ??
+  (speakerInfo[id]?.hue ??
     get(id)?.hue ??
     (id
       ? (voices
@@ -168,8 +168,7 @@ function confirmEdit(fn) {
   };
 }
 function choose(id) {
-  if (qwenKind() === "CustomVoice") lines[active].qSpeaker = id;
-  else if (isGiga()) lines[active].builtin = id;
+  if (currentProfile().speakers) setAssignment(lines[active], { speaker: id });
   else lines[active].voice = id;
   persist();
   dlg.close();
@@ -221,10 +220,15 @@ const standardCues = new Set(
     .flat()
     .map(([, code]) => normal(code)),
 );
+function supportsCue(raw) {
+  const p = currentProfile();
+  return p.cues && (!p.tags || Object.hasOwn(p.tags, raw.slice(1, -1)));
+}
 function speechText(text) {
-  if (usesCues() || !text.includes("[")) return text;
+  if ((usesCues() && !currentProfile().tags) || !text.includes("["))
+    return text;
   return text
-    .replace(cuePattern, " ")
+    .replace(cuePattern, (raw) => (supportsCue(raw) ? raw : " "))
     .replace(/[ \t]+/g, " ")
     .replace(/ +([.,!?…;:])/g, "$1")
     .trim();
@@ -270,32 +274,36 @@ function mark(i) {
   const a = $$("#turns textarea")[i],
     m = a.previousElementSibling;
   const html = [];
-  let end = 0;
+  let end = 0,
+    skipped = false;
   for (const match of a.value.matchAll(cuePattern)) {
     const raw = match[0],
       tag = esc(raw);
     html.push(esc(a.value.slice(end, match.index)));
-    if (!usesCues()) {
-      const hint = standardCues.has(normal(raw.slice(1, -1)))
-        ? tr(
-            sourceNames()[family()] +
-              " не поддерживает аудиотеги. Этот тег будет пропущен.",
-            sourceNames()[family()] +
-              " does not support audio tags. This tag will be skipped.",
-          )
-        : tr(
-            sourceNames()[family()] +
-              " не поддерживает пользовательские теги. Этот тег будет пропущен.",
-            sourceNames()[family()] +
-              " does not support custom tags. This tag will be skipped.",
-          );
+    if (!supportsCue(raw)) {
+      skipped = true;
+      const hint = usesCues()
+        ? tr("Модель пропустит этот тег.", "This model skips this tag.")
+        : standardCues.has(normal(raw.slice(1, -1)))
+          ? tr(
+              sourceNames()[family()] +
+                " не поддерживает аудиотеги. Этот тег будет пропущен.",
+              sourceNames()[family()] +
+                " does not support audio tags. This tag will be skipped.",
+            )
+          : tr(
+              sourceNames()[family()] +
+                " не поддерживает пользовательские теги. Этот тег будет пропущен.",
+              sourceNames()[family()] +
+                " does not support custom tags. This tag will be skipped.",
+            );
       html.push(
         `<mark class="skippedCue" data-hint="${esc(hint)}">${tag}</mark>`,
       );
     } else html.push("<mark>" + tag + "</mark>");
     end = match.index + raw.length;
   }
-  const skipped = !usesCues() && end > 0;
+
   m.innerHTML = html.join("") + esc(a.value.slice(end)) + "\n";
   a.parentElement.classList.toggle("hasSkipped", skipped);
   a.onpointermove = skipped ? hoverCue : null;
@@ -328,27 +336,25 @@ function turns() {
         '<button class="select" onclick="focusLine(' +
         i +
         ');picker()">' +
-        (isGiga()
-          ? avatar(assigned(l)) + builtIn(assigned(l)) + icon("chevron-down")
-          : qwenKind() === "CustomVoice"
-            ? avatar(assigned(l)) +
-              qwenSpeakers[assigned(l)] +
+        (currentProfile().speakers
+          ? avatar(assigned(l)) +
+            esc(builtIn(assigned(l))) +
+            icon("chevron-down")
+          : currentProfile().inlineDesign
+            ? icon("wand-sparkles") +
+              esc(
+                instruction(l).slice(0, 32) ||
+                  tr("Описание голоса", "Voice description"),
+              ) +
               icon("chevron-down")
-            : qwenKind() === "VoiceDesign"
-              ? icon("wand-sparkles") +
-                esc(
-                  l.qDesign?.slice(0, 32) ||
-                    tr("Описание голоса", "Voice description"),
-                ) +
+            : currentProfile().reference === "required" && !l.voice
+              ? icon("mic") +
+                tr("Выберите голос", "Choose voice") +
                 icon("chevron-down")
-              : qwenKind() === "Base" && !l.voice
-                ? icon("mic") +
-                  tr("Выберите голос", "Choose voice") +
-                  icon("chevron-down")
-                : voiceBtn(l.voice)) +
+              : voiceBtn(l.voice)) +
         "</button>" +
-        (qwenKind() === "CustomVoice"
-          ? `<button class="qStyle" onclick="focusLine(${i});editInstruction()">${icon("sliders-horizontal")}${esc(l.qStyle?.slice(0, 23) || tr("Стиль", "Style"))}</button>`
+        (currentProfile().style
+          ? `<button class="qStyle" onclick="focusLine(${i});editInstruction()">${icon("sliders-horizontal")}${esc(instruction(l).slice(0, 23) || tr("Стиль", "Style"))}</button>`
           : "") +
         '<span class="grow"></span>' +
         (project.editing ? '<div class="lineTools row"></div>' : "") +
@@ -383,9 +389,12 @@ function turns() {
     )
     .join("");
   $$("#turns textarea").forEach((a, i) => {
-    if (isGiga())
+    if (
+      currentProfile().languages.length === 1 &&
+      currentProfile().languages[0] === "ru"
+    )
       a.placeholder = tr("Введите текст на русском…", "Enter Russian text…");
-    if (isQwen()) a.placeholder = tr("Введите текст…", "Enter text…");
+    else if (!usesCues()) a.placeholder = tr("Введите текст…", "Enter text…");
     a.value = lines[i].text;
     a.onfocus = () => focusLine(i);
     a.oninput = () => {
@@ -440,10 +449,7 @@ function addLine() {
   lines.push({
     text: "",
     voice: next,
-    qSpeaker:
-      lines.at(-2)?.qSpeaker ||
-      (assigned(lines.at(-1)) === "vivian" ? "ryan" : "vivian"),
-    builtin: assigned(lines.at(-1)) === "voice_2" ? "voice_1" : "voice_2",
+    assignments: nextAssignments(lines),
   });
   if (!previous && usesReference())
     notify(
@@ -500,40 +506,12 @@ function openSearch() {
   $("#search").focus();
   $("#search").select();
 }
-const dramaDefaults = {
-  temperature: 1,
-  top_p: 0.9,
-  top_k: 4097,
-  max_tokens: 1024,
-};
-let defaults = dramaDefaults;
+let defaults = readSampling();
+let sampling = readSampling(project.modelSampling?.[family()]);
 function useProfile() {
-  defaults = isGiga()
-    ? {
-        synthesisSpeed: 1,
-        gain_db: 0,
-        noise_scale: 0.2,
-        sentence_pause_ms: 500,
-      }
-    : isQwen()
-      ? {
-          temperature: 0.9,
-          top_p: 1,
-          top_k: 50,
-          max_tokens: 1024,
-          language: "auto",
-        }
-      : family() === "fish_audio"
-        ? { temperature: 0.8, top_p: 0.8, top_k: 30, max_tokens: 1024 }
-        : dramaDefaults;
-  sampling = {
-    ...defaults,
-    ...(family() === "fish_drama3"
-      ? project.sampling
-      : project.modelSampling?.[family()]),
-  };
+  defaults = readSampling();
+  sampling = readSampling(project.modelSampling?.[family()]);
 }
-let sampling = { ...defaults, ...project.sampling };
 function controlsButton() {
   return (
     '<button id="controls" aria-controls="sampling" aria-expanded="false">' +
@@ -543,6 +521,16 @@ function controlsButton() {
     "</span></button>"
   );
 }
+const numericField = (field) => ["integer", "number"].includes(field.type);
+function syncSamplingInputs() {
+  for (const [key, field] of Object.entries(currentProfile().parameters)) {
+    const control = $("#" + (field.controlId || key));
+    if (field.type === "boolean") control.checked = sampling[key];
+    else control.value = sampling[key];
+    if (numericField(field)) $("#" + key + "Range").value = sampling[key];
+  }
+}
+
 function samplingPanel() {
   const btn = $("#controls");
   const panel = document.createElement("div");
@@ -553,104 +541,17 @@ function samplingPanel() {
     page === "speech" ? "beforebegin" : "afterend",
     panel,
   );
-  const fields = isGiga()
-    ? [
-        [
-          "synthesisSpeed",
-          tr("Темп", "Speed"),
-          0.25,
-          4,
-          0.05,
-          tr("Темп синтеза, 1 — обычный.", "Synthesis speed. 1 is normal."),
-        ],
-        [
-          "gain_db",
-          tr("Усиление, дБ", "Gain, dB"),
-          -60,
-          40,
-          1,
-          tr(
-            "Высокие значения могут вызвать искажения.",
-            "High gain may cause clipping.",
-          ),
-        ],
-        [
-          "noise_scale",
-          tr("Вариативность", "Variation"),
-          0,
-          2,
-          0.01,
-          tr(
-            "Выше — больше вариаций звучания.",
-            "Higher values add vocal variation.",
-          ),
-        ],
-        [
-          "sentence_pause_ms",
-          tr("Пауза, мс", "Pause, ms"),
-          0,
-          5000,
-          10,
-          tr(
-            "Между предложениями в реплике.",
-            "Between sentences within one line.",
-          ),
-        ],
-      ]
-    : [
-        [
-          "temperature",
-          "Temperature",
-          0,
-          2,
-          0.01,
-          tr(
-            "Ниже — более предсказуемая речь. Выше — больше вариаций, но возможны артефакты.",
-            "Lower values are more predictable. Higher values add variety but may cause artifacts.",
-          ),
-        ],
-        [
-          "top_p",
-          "Top P",
-          0,
-          1,
-          0.01,
-          tr(
-            "Оставляет варианты с заданной суммарной вероятностью. Чем ниже, тем уже выбор.",
-            "Keeps candidates up to this cumulative probability. Lower values narrow the choice.",
-          ),
-        ],
-        [
-          "top_k",
-          "Top K",
-          1,
-          4097,
-          1,
-          tr(
-            "Число вариантов после Top P. 4097 снимает ограничение. При малых значениях возможны длинные паузы.",
-            "Candidates kept after Top P. 4097 disables the limit. Small values may cause long silences.",
-          ),
-        ],
-        [
-          "max_tokens",
-          tr("Лимит кадров", "Frame limit"),
-          1,
-          2048,
-          1,
-          tr(
-            "Потолок на фрагмент, около 21,5 кадра в секунду. Малый лимит может оборвать речь. Доступную длину ограничивает контекст.",
-            "Maximum per chunk at about 21.5 frames per second. Low values may cut speech short. Context limits apply.",
-          ),
-        ],
-      ];
-  if (isQwen()) fields[0][2] = fields[1][2] = 0.01;
-  if (family() === "fish_audio" || isQwen()) {
-    fields[2][5] = tr(
-      "Число вариантов для выбора токена.",
-      "Number of candidate tokens.",
-    );
-    fields[3][5] = tr("Лимит токенов на фрагмент.", "Token limit per segment.");
-  }
+  const parameters = Object.entries(currentProfile().parameters);
+  const fields = parameters
+    .filter(([, field]) => numericField(field))
+    .map(([id, field]) => [
+      id,
+      localized(field.label),
+      field.min,
+      field.max,
+      field.step,
+      localized(field.hint || ""),
+    ]);
   panel.innerHTML =
     '<div class="paramGrid">' +
     fields
@@ -672,20 +573,39 @@ function samplingPanel() {
     icon("rotate-ccw") +
     tr("Сбросить", "Reset") +
     "</button></div>";
-  if (isQwen()) {
-    const names = new Intl.DisplayNames([locale], { type: "language" });
-    panel.insertAdjacentHTML(
-      "afterbegin",
-      `<label class="qLanguage">${tr("Язык речи", "Speech language")}<select id="qLanguage">
-      <option value="auto">${tr("Авто", "Auto")}</option>
-      ${qwenLanguages.map((code) => `<option value="${code}">${names.of(code)}</option>`).join("")}</select></label>`,
+  for (const [key, field] of parameters) {
+    if (numericField(field)) continue;
+    const label = document.createElement("label");
+    label.className = "qLanguage";
+    label.textContent = localized(field.label);
+    label.title = localized(field.hint || "");
+    const control = document.createElement(
+      field.type === "select" ? "select" : "input",
     );
-    $("#qLanguage").value = sampling.language;
-    $("#qLanguage").onchange = (e) => {
-      sampling.language = e.target.value;
+    control.id = field.controlId || key;
+    if (field.type === "select") {
+      const names =
+        field.languageNames &&
+        new Intl.DisplayNames([locale], { type: "language" });
+      for (const value of field.choices) {
+        const name = names
+          ? value === "auto"
+            ? tr("Авто", "Auto")
+            : names.of(value)
+          : localized(field.labels?.[value] || value);
+        control.add(new Option(name, value));
+      }
+    } else if (field.type === "boolean") control.type = "checkbox";
+    else control.maxLength = field.maxLength;
+    control.oninput = () => {
+      sampling[key] =
+        field.type === "boolean" ? control.checked : control.value;
       refresh();
     };
+    label.append(control);
+    panel.querySelector(".paramGrid").before(label);
   }
+  syncSamplingInputs();
   const syncPreset = presets(panel, refresh);
   function refresh(changed = true) {
     syncPreset();
@@ -695,14 +615,15 @@ function samplingPanel() {
       seed !== "" ||
         Object.keys(defaults).some((k) => sampling[k] !== defaults[k]),
     );
-    if (family() === "fish_drama3")
+    if (currentProfile().framesPerSecond)
       $("#max_tokensHint").textContent =
-        "≈ " + (sampling.max_tokens / 21.5).toFixed(1) + tr(" с", " s");
+        "≈ " +
+        (sampling.max_tokens / currentProfile().framesPerSecond).toFixed(1) +
+        tr(" с", " s");
   }
   for (const [key] of fields) {
     const number = $("#" + key),
       range = $("#" + key + "Range");
-    number.value = range.value = sampling[key];
     range.oninput = () => {
       number.value = range.value;
       sampling[key] = range.valueAsNumber;
@@ -726,11 +647,9 @@ function samplingPanel() {
   };
   $("#resetParams").onclick = () => {
     sampling = { ...defaults };
-    if (isQwen()) $("#qLanguage").value = sampling.language;
     seed = "";
     $("#seed").value = "";
-    for (const [key] of fields)
-      $("#" + key).value = $("#" + key + "Range").value = sampling[key];
+    syncSamplingInputs();
     persist();
     refresh();
   };
@@ -743,6 +662,15 @@ function samplingPanel() {
   refresh(false);
 }
 function speech() {
+  const tagsForModel = currentProfile().tags;
+  groups = tagsForModel
+    ? {
+        [tr("Звуки", "Sounds")]: Object.entries(tagsForModel).map(
+          ([code, ru]) => [tr(ru, code.replaceAll("-", " ")), code, ""],
+        ),
+      }
+    : tr(russianGroups, englishGroups);
+  if (tab !== "★" && !Object.hasOwn(groups, tab)) tab = tr("Все", "All");
   ws.innerHTML =
     '<div class="paper"><div id="editBar" class="row"></div><div class="scroll"><div id="turns"></div><button class="outline" onclick="addLine()" id="addLine">' +
     icon("plus") +
@@ -780,6 +708,7 @@ function speech() {
     '"><kbd>/</kbd></label><div id="tabs"></div><div id="tags"></div><button class="outline" onclick="customCue()">' +
     icon("plus") +
     tr("Свой тег</button></aside>", "Custom tag</button></aside>");
+  if (tagsForModel) $("#tags").nextElementSibling.hidden = true;
   $("#tabs").innerHTML = [tr("Все", "All"), "★", ...Object.keys(groups)]
     .map((n) => "<button>" + n + "</button>")
     .join("");
@@ -862,14 +791,24 @@ function design() {
     ) +
     controlsButton() +
     '<button class="primary" id="go" onclick="generate()"></button></div><div id="preview"></div></div></div>';
-  const presets = {
-    [tr("Рассказчик", "Narrator")]:
-      "Mature male narrator, deep warm resonant voice, calm and thoughtful, unhurried delivery",
-    [tr("Ведущая", "Presenter")]:
-      "Young adult woman, bright clear voice, lively and confident radio host",
-    [tr("Детектив", "Detective")]:
-      "Middle-aged man, low gravelly voice, weary with dry humor, measured delivery",
-  };
+  const config = currentProfile().designPresets;
+  if (config) {
+    $("#desc").placeholder = config[0][2];
+    $("#desc").previousElementSibling.textContent = tr(
+      "Задайте пол, возраст и высоту голоса на английском через запятую.",
+      "Enter gender, age and pitch in English, separated by commas.",
+    );
+  }
+  const presets = config
+    ? Object.fromEntries(config.map(([ru, en, value]) => [tr(ru, en), value]))
+    : {
+        [tr("Рассказчик", "Narrator")]:
+          "Mature male narrator, deep warm resonant voice, calm and thoughtful, unhurried delivery",
+        [tr("Ведущая", "Presenter")]:
+          "Young adult woman, bright clear voice, lively and confident radio host",
+        [tr("Детектив", "Detective")]:
+          "Middle-aged man, low gravelly voice, weary with dry humor, measured delivery",
+      };
   for (const [n, s] of Object.entries(presets)) {
     const b = document.createElement("button");
     b.textContent = n;
@@ -1060,7 +999,7 @@ function voiceForm(t, inline) {
     voiceFields.className = "cloneForm";
     voiceFields.insertAdjacentHTML(
       "afterbegin",
-      `<h2>${tr("Клонирование по записи", "Clone from a recording")}</h2><small>${tr("Сохраните чистую запись одного спикера. Используйте её в озвучке с Drama 3, S2 Pro или Qwen Base.", "Save a clean recording of one speaker. Use it in the editor with Drama 3, S2 Pro or Qwen Base.")}</small>`,
+      `<h2>${tr("Клонирование по записи", "Clone from a recording")}</h2><small>${tr("Сохраните чистую запись одного спикера. Используйте её в озвучке с моделями, поддерживающими клонирование.", "Save a clean recording of one speaker. Use it in the editor with models that support cloning.")}</small>`,
     );
     const file = voiceFields.elements.wav;
     file.parentNode.insertAdjacentHTML(
@@ -1147,8 +1086,8 @@ function voiceForm(t, inline) {
         )
           throw Error(
             tr(
-              "Выберите Drama 3, S2 Pro или Qwen Base и дождитесь очереди",
-              "Select Drama 3, S2 Pro or Qwen Base and wait for the queue",
+              "Выберите модель с клонированием и дождитесь очереди",
+              "Select a model with cloning and wait for the queue",
             ),
           );
         const modelKey = modelInfo.active;
@@ -1190,12 +1129,8 @@ async function restore(id) {
   const t = takes.find((t) => t.id === id);
   const apply = () => {
     seed = t.seed;
-    if ((t.family || "fish_drama3") === family()) {
-      sampling = { ...defaults, ...t.sampling };
-      if (isGiga()) {
-        sampling.synthesisSpeed = sampling.speed ?? 1;
-        delete sampling.speed;
-      }
+    if (t.family === family()) {
+      sampling = readSampling(t.sampling);
     }
     if (t.description) {
       creation = "design";
@@ -1204,15 +1139,7 @@ async function restore(id) {
       preview = t;
       show("design");
     } else {
-      lines = structuredClone(t.lines).map((l) =>
-        t.family === "gigaedge_tts"
-          ? { text: l.text, voice: "", builtin: l.voice }
-          : t.variant === "1.7B-CustomVoice"
-            ? { text: l.text, voice: "", qSpeaker: l.voice, qStyle: l.instruct }
-            : t.variant === "1.7B-VoiceDesign"
-              ? { text: l.text, voice: "", qDesign: l.instruct }
-              : l,
-      );
+      lines = structuredClone(t.lines).map((l) => restoreLine(l, t));
       active = 0;
       result = t;
       show("speech");
@@ -1240,19 +1167,8 @@ function collection(q = "") {
   clearWaves(ws);
   const lib = page === "library";
   if (lib) return library(q);
-  const legacy = new Map();
-  for (const p of projects.items) {
-    for (const list of [p.resultList, p.previewList])
-      list?.forEach((id, i) => legacy.set(id, { name: p.name, number: i + 1 }));
-    p.lines?.forEach((l, k) =>
-      l.recordings?.forEach((id, i) =>
-        legacy.set(id, { name: p.name, position: k + 1, number: i + 1 }),
-      ),
-    );
-  }
-  const context = (t) => t.context || legacy.get(t.id) || {};
   function heading(t) {
-    const { name, position, number } = context(t);
+    const { name, position, number } = t.context || {};
     return (
       [
         name,
@@ -1269,12 +1185,7 @@ function collection(q = "") {
     normal(
       [
         heading(t),
-        ...t.lines.map(
-          (l) =>
-            get(l.voice)?.name ||
-            qwenSpeakers[l.voice] ||
-            (t.family === "gigaedge_tts" ? builtIn(l.voice) : ""),
-        ),
+        ...t.lines.map((l) => get(l.voice)?.name || builtIn(l.voice)),
         JSON.stringify(t),
       ].join(" "),
     ).includes(term);
@@ -1286,22 +1197,16 @@ function collection(q = "") {
     '</p><details class="takeInfo"><summary>' +
     new Date(t.time).toLocaleString(locale) +
     " · " +
-    esc(
-      [sourceNames()[t.family || "fish_drama3"], t.variant]
-        .filter(Boolean)
-        .join(" "),
-    ) +
+    esc([sourceNames()[t.family], t.variant].filter(Boolean).join(" ")) +
     " · " +
     (t.description
       ? tr("Проба голоса", "Voice preview")
       : t.lines
           .map((l) =>
             esc(
-              t.family === "gigaedge_tts"
-                ? builtIn(l.voice)
-                : qwenSpeakers[l.voice] ||
-                    get(l.voice)?.name ||
-                    tr("Голос модели", "Model voice"),
+              builtIn(l.voice) ||
+                get(l.voice)?.name ||
+                tr("Голос модели", "Model voice"),
             ),
           )
           .filter((v, i, a) => a.indexOf(v) === i)

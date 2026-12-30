@@ -1,3 +1,4 @@
+import { families, profileFor, detectVariant } from "./tts/registry.mjs";
 import { database } from "./database.mjs";
 import os from "node:os";
 import { createHash } from "node:crypto";
@@ -46,12 +47,18 @@ async function browse(folder) {
     )
   ).stdout.trim();
 }
-export const families = {
-  fish_drama3: "Drama 3",
-  fish_audio: "S2 Pro",
-  qwen3_tts: "Qwen3-TTS",
-  gigaedge_tts: "GigaEdge TTS",
-};
+export { families };
+
+function requiredAdapterPath(value) {
+  if (value === "") return "";
+  if (
+    typeof value !== "string" ||
+    !path.isAbsolute(value) ||
+    !fs.existsSync(value)
+  )
+    throw Error("LoRA: " + String(value));
+  return fs.realpathSync(value);
+}
 
 // Read only bounded GGUF metadata. Never scan tensor data for family names.
 export function identify(file) {
@@ -69,6 +76,7 @@ export function identify(file) {
     )
       throw Error("Invalid GGUF");
     let pos = 24,
+      ggufName,
       arch,
       family;
     function string() {
@@ -84,6 +92,7 @@ export function identify(file) {
       pos += 4;
       if (type === 8) {
         const value = string();
+        if (k === "general.name") ggufName = value;
         if (k === "general.architecture") arch = value;
         if (k === "audiocpp.model_spec.family") family = value;
       } else {
@@ -93,28 +102,26 @@ export function identify(file) {
       }
       if (arch && family) break;
     }
-    if (arch !== "audiocpp" || !Object.hasOwn(families, family))
-      throw Error("Expected audio.cpp GGUF · Drama 3 / S2 Pro / GigaEdge");
     const item = catalog.find((c) => c.name === path.basename(file));
+    // Community packages may use a native GGUF header instead of audio.cpp metadata.
+    if (item?.ggufName && item.ggufName === ggufName && !family)
+      family = item.family;
+    else if (arch !== "audiocpp" || !Object.hasOwn(families, family))
+      throw Error("Expected supported audio.cpp GGUF");
+    if (item?.assets) {
+      for (const asset of item.assets) {
+        const part = path.join(path.dirname(file), asset.name);
+        const info = fs.lstatSync(part, { throwIfNoEntry: false });
+        if (!info?.isFile() || info.size !== asset.size)
+          throw Error("Missing or incomplete " + asset.name);
+      }
+    }
     if (item && (item.size !== stat.size || item.family !== family))
       throw Error("Incomplete GGUF");
-    let variant;
-    if (family === "qwen3_tts") {
-      const config = b.toString("latin1");
-      const size = config.match(/"tts_model_size"\s*:\s*"(0b6|1b7)"/)?.[1];
-      const type = config.match(
-        /"tts_model_type"\s*:\s*"(base|custom_voice|voice_design)"/,
-      )?.[1];
-      const label = {
-        base: "Base",
-        custom_voice: "CustomVoice",
-        voice_design: "VoiceDesign",
-      }[type];
-      if (size && label && (size === "1b7" || type === "base"))
-        variant = (size === "0b6" ? "0.6B-" : "1.7B-") + label;
-      if (!variant || (item && item.variant !== variant))
-        throw Error("Unsupported Qwen3-TTS variant");
-    }
+    const variant = detectVariant(family, b);
+    profileFor({ family, variant });
+    if (item && item.variant !== variant)
+      throw Error("Unexpected model variant");
     return {
       variant,
       file,
@@ -168,6 +175,7 @@ export function manager(
     const { file, dir, pending, tuning, items, auto, idle, backend } = state;
     store.config("model", {
       version: 4,
+      knownFamilies: Object.keys(families),
       file,
       dir,
       pending,
@@ -291,17 +299,21 @@ export function manager(
       g = await detect();
     if (state.backend !== "auto") g.backend = state.backend;
     state.gpu = g;
-    const drama = item.family === "fish_drama3";
-    const profile = drama ? launch(t, g, item.file) : null;
+    const tts = profileFor(item);
+    const profile = tts.tuning ? launch(t, g, item.file) : null;
     state.layers = profile?.layers;
     const opts = {};
+    if (tts.loraOption && item.lora) {
+      opts[tts.loraOption] = item.lora;
+      opts[tts.loraOption + "_scale"] = String(item.loraScale ?? 1);
+    }
     profile?.args.forEach((v, i, a) => {
       if (a[i - 1] === "--session-option") {
         const [k, val] = v.split("=");
         opts[k] = val;
       }
     });
-    const mode = drama && t.stream ? "streaming" : "offline";
+    const mode = tts.streaming && t.stream ? "streaming" : "offline";
     const common = ["--backend", g.backend, "--threads", String(t.threads)];
     const sig = JSON.stringify(common);
     if (!child || signature !== sig || !managed) {
@@ -405,16 +417,26 @@ export function manager(
         item.tuning = validate({ ...defaults, ...saved.tuning });
         select(item);
       }
-      // Discover existing Qwen weights once on upgrade. Respect subsequent "Forget" actions.
-      if (!saved.version || saved.version < 3)
-        for (const c of catalog) {
-          if (saved.version && c.family !== "qwen3_tts") continue;
-          const file = path.join(state.dir, c.name);
-          if (fs.existsSync(file))
-            try {
-              add(file);
-            } catch {}
-        }
+      // Scan new families once without re-adding forgotten files.
+      const known = new Set(
+        saved.knownFamilies ??
+          (saved.version
+            ? [
+                "fish_drama3",
+                "fish_audio",
+                "gigaedge_tts",
+                ...(saved.version >= 3 ? ["qwen3_tts"] : []),
+              ]
+            : []),
+      );
+      for (const c of catalog) {
+        if (known.has(c.family)) continue;
+        const file = path.join(state.dir, c.name);
+        if (fs.existsSync(file))
+          try {
+            add(file);
+          } catch {}
+      }
       save();
       if (state.pending) state.phase = "paused";
       else if (current() && state.auto) load(current());
@@ -528,6 +550,12 @@ export function manager(
       if (b.id && b.id !== current()?.id) throw Error("Model changed");
       const next = validate(b.tuning);
       if (!current()) throw Error("Choose a model");
+      if (profile().loraOption && b.lora !== undefined) {
+        const adapter = requiredAdapterPath(b.lora);
+        if (!Number.isFinite(b.loraScale)) throw Error("Invalid LoRA scale");
+        current().lora = adapter;
+        current().loraScale = b.loraScale;
+      }
       state.tuning = current().tuning = next;
       save();
       load(current());
@@ -601,12 +629,19 @@ export function manager(
     if (b.action === "verify" && item && item.catalogId) {
       const c = catalog.find((c) => c.id === item.catalogId);
       if (!c || !fs.existsSync(item.file)) throw Error("Missing file");
-      const hash = createHash("sha256");
       changing = true;
       try {
-        for await (const chunk of fs.createReadStream(item.file))
-          hash.update(chunk);
-        if (hash.digest("hex") !== c.sha) throw Error("SHA-256 mismatch");
+        for (const part of [c, ...(c.assets || [])]) {
+          const hash = createHash("sha256");
+          const file =
+            part === c
+              ? item.file
+              : path.join(path.dirname(item.file), part.name);
+          for await (const chunk of fs.createReadStream(file))
+            hash.update(chunk);
+          if (hash.digest("hex") !== part.sha)
+            throw Error("SHA-256 mismatch: " + file);
+        }
         return { verified: true };
       } finally {
         changing = false;
@@ -655,6 +690,7 @@ export function manager(
     )
       transition(unload).catch(() => {});
   }
+  const profile = () => profileFor(current() || { family: state.family });
   process.on("exit", () => child?.kill());
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
     process.on(sig, () => process.exit());
@@ -665,12 +701,12 @@ export function manager(
     action,
     tick,
     engineId,
+    profile,
     active: () => current()?.id,
     variant: () => current()?.variant,
     quant: () => current()?.quant,
     family: () => state.family,
-    streaming: () =>
-      !external && state.family === "fish_drama3" && state.tuning.stream,
+    streaming: () => !external && !!profile().streaming && state.tuning.stream,
     canRender: () => !changing && !job && (external || state.phase === "ready"),
   };
 }

@@ -127,12 +127,26 @@ async function performanceSettings() {
     }
     if (!p) return;
     el.innerHTML = "<h2>" + tr("Производительность", "Performance") + "</h2>";
-    if (!s.external && s.family !== "fish_drama3") {
+    if (!s.external && !currentProfile().tuning) {
       el.innerHTML += `<label>${tr("Потоки CPU", "CPU threads")}<input type="number" id="cpuCount" min="1" max="128" value="${p.threads}"></label><button class="primary" id="cpuSave">${tr("Применить и перезагрузить", "Apply and reload")}</button>`;
+      if (currentProfile().loraOption) {
+        $("#cpuSave").insertAdjacentHTML(
+          "beforebegin",
+          `<label>LoRA · ${tr("Путь к файлу или папке", "File or directory")}<input type="text" id="loraPath"></label><label>${tr("Сила LoRA", "LoRA scale")}<input type="number" step="0.05" id="loraScale"></label>`,
+        );
+        $("#loraPath").value = activeItem().lora || "";
+        $("#loraScale").value = activeItem().loraScale ?? 1;
+      }
       $("#cpuSave").onclick = () =>
         changeModel("tune", {
           id: s.active,
           tuning: { ...p, threads: +$("#cpuCount").value },
+          ...(currentProfile().loraOption
+            ? {
+                lora: $("#loraPath").value.trim(),
+                loraScale: $("#loraScale").valueAsNumber,
+              }
+            : {}),
         });
       return;
     }

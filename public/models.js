@@ -43,7 +43,8 @@ function updateModel(s) {
   const downloading = s.phase === "download",
     pct = downloading
       ? Math.floor(
-          (s.bytes * 100) / s.catalog.find((i) => i.id === s.pending).size,
+          (s.bytes * 100) /
+            packageSize(s.catalog.find((i) => i.id === s.pending)),
         )
       : 0;
   const name = item ? modelName(item) : s.external ? "Drama 3" : phases.select;
@@ -193,8 +194,8 @@ async function changeModel(action, extra = {}, close = true) {
             "Choose folder": "Укажите полный путь к папке",
             "Expected .gguf": "Выберите файл .gguf",
             "Incomplete GGUF": "Файл скачан не полностью",
-            "Expected audio.cpp GGUF · Drama 3 / S2 Pro / GigaEdge":
-              "Нужен GGUF для audio.cpp — Drama 3, S2 Pro, GigaEdge или Qwen3-TTS",
+            "Expected supported audio.cpp GGUF":
+              "Нужен поддерживаемый GGUF для audio.cpp",
             "Resume or cancel the pending download":
               "Возобновите или отмените текущее скачивание",
             "Protected file": "Файл изменился или не подтверждён",
@@ -209,11 +210,6 @@ async function changeModel(action, extra = {}, close = true) {
     if (button) button.disabled = false;
   }
 }
-const canClone = (i) =>
-  ["fish_drama3", "fish_audio"].includes(i.family) ||
-  i.variant?.endsWith("-Base");
-const canDesign = (i) =>
-  i.family === "fish_drama3" || i.variant === "1.7B-VoiceDesign";
 function taskModels(kind) {
   return (modelInfo?.items || []).filter(
     (i) => kind === "speech" || (kind === "clone" ? canClone(i) : canDesign(i)),
@@ -252,11 +248,7 @@ function drawModelPicker() {
   root.dataset.key = key;
   const groups = new Map();
   for (const i of items) {
-    const name = ["fish_drama3", "fish_audio"].includes(i.family)
-      ? "Fish Audio"
-      : i.family === "gigaedge_tts"
-        ? "GigaEdge"
-        : s.families[i.family];
+    const name = itemProfile(i).group || s.families[i.family];
     const text = normal([name, modelName(i), i.name].join(" "));
     if (!terms.every((term) => text.includes(term))) continue;
     if (!groups.has(name)) groups.set(name, []);
@@ -389,7 +381,7 @@ function modelPath(id) {
   const c = modelInfo.catalog.find((i) => i.id === id);
   modal(
     c ? modelName(c) : tr("Добавить GGUF", "Add GGUF"),
-    `<small>${c ? weight(c.size) + " · " + tr("Папка загрузки", "Download directory") : tr("Совместимый с audio.cpp файл Drama 3, S2 Pro, GigaEdge или Qwen3-TTS", "audio.cpp weights for Drama 3, S2 Pro, GigaEdge or Qwen3-TTS")}</small>
+    `<small>${c ? weight(packageSize(c)) + " · " + tr("Папка загрузки", "Download directory") : tr("Поддерживаемый файл GGUF для audio.cpp", "Supported audio.cpp GGUF weights")}</small>
  <div class="modelPath"><input id="modelFile" aria-label="Path" value="${c ? esc(modelInfo.dir) : ""}" placeholder=".gguf"><button id="browseFile">${tr("Обзор", "Browse")}</button></div>
  ${c ? catalogDetails(c) : ""}
  <button id="useFile" class="primary">${c ? tr("Скачать и загрузить", "Download and load") : tr("Загрузить", "Load")}</button><output id="modelError"></output>`,
@@ -468,6 +460,7 @@ function confirmWeight(id) {
     `<div class="removeOptions">
     <strong>${esc(modelName(i))} · ${weight(i.size)}</strong>
     <small>${esc(i.file)}</small>
+    ${modelInfo.catalog.find((c) => c.id === i.catalogId)?.assets ? `<small>${tr("Дополнительные файлы комплекта останутся на диске.", "Companion files will remain on disk.")}</small>` : ""}
     <label><input id="eraseWeight" type="checkbox" ${i.owned ? "checked" : ""}>${tr("Удалить GGUF с диска навсегда", "Permanently delete the GGUF from disk")}</label>
     ${
       removable.length

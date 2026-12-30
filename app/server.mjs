@@ -1,3 +1,6 @@
+import { profiles, families } from "./tts/registry.mjs";
+import { required } from "./tts/validation.mjs";
+import { prepare } from "./tts/synthesis.mjs";
 import { database } from "./database.mjs";
 import { generationQueue } from "./queue.mjs";
 import { crc32 } from "node:zlib";
@@ -32,66 +35,17 @@ for (const k of ["voices", "takes"])
   fs.mkdirSync(path.join(root, k), { recursive: true });
 const store = database(root);
 const { read, list, save } = store;
-function required(x, max = 4000) {
-  if (typeof x !== "string" || !x.trim() || x.length > max)
-    throw Error("Проверьте текст и длину полей");
-  return x.trim();
-}
-const origins = [
-  "fish_drama3",
-  "fish_audio",
-  "gigaedge_tts",
-  "qwen3_tts",
-  "import",
-  "unknown",
-];
+const origins = [...Object.keys(families), "import", "unknown"];
 function provenance(t) {
   return {
     variant: t.variant,
-    source: t.family || "fish_drama3",
+    source: t.family,
     take: t.id,
     modelKey: t.modelKey,
     quant: t.quant,
     seed: t.seed,
     sampling: t.sampling,
   };
-}
-// Pre-manager voices were copied byte-for-byte from a single take.
-// Index by file size before reading audio, and keep uncertain matches unassigned.
-function libraryData() {
-  const voices = list("voices"),
-    takes = list("takes");
-  const legacy = voices.filter((v) => !v.source);
-  if (legacy.length) {
-    const bySize = new Map();
-    for (const v of legacy) {
-      v.source = v.description ? "fish_drama3" : "unknown";
-      const path = file("voices", v.id, "wav"),
-        n = fs.statSync(path, { throwIfNoEntry: false })?.size;
-      if (!n) continue;
-      if (!bySize.has(n)) bySize.set(n, []);
-      bySize.get(n).push(v);
-    }
-    for (const t of takes) {
-      if (t.lines.length !== 1) continue;
-      const path = file("takes", t.id, "wav");
-      const candidates = bySize.get(
-        fs.statSync(path, { throwIfNoEntry: false })?.size,
-      );
-      if (!candidates) continue;
-      for (const v of candidates) {
-        if (
-          !v.take &&
-          v.time >= t.time &&
-          fs
-            .readFileSync(path)
-            .equals(fs.readFileSync(file("voices", v.id, "wav")))
-        )
-          Object.assign(v, provenance(t));
-      }
-    }
-  }
-  return { voices, takes };
 }
 // Stage only exact, user-selected derivatives. Never infer ownership from a family label.
 function stageVoices(item, ids) {
@@ -209,185 +163,24 @@ async function render(
   const started = performance.now(),
     stream = models.streaming();
   const family = models.family(),
-    variant = models.variant(),
-    qwen = family === "qwen3_tts",
-    custom = variant === "1.7B-CustomVoice",
-    design = variant === "1.7B-VoiceDesign",
-    giga = family === "gigaedge_tts",
-    s2 = family === "fish_audio";
+    variant = models.variant();
   if (body.modelKey && body.modelKey !== models.active())
     throw Error("Model changed");
-  if (body.description && family !== "fish_drama3" && !design)
-    throw Error("Choose Drama 3 or Qwen3-TTS VoiceDesign");
-  const description = body.description ? required(body.description, 500) : "";
-  if (
-    !Array.isArray(body.lines) ||
-    !body.lines.length ||
-    body.lines.length > 80
-  )
-    throw Error("Проверьте реплики");
-  const lines = body.lines.map((l) => ({
-    ...(qwen && (custom || design)
-      ? {
-          instruct: String(l.instruct || "")
-            .trim()
-            .slice(0, 500),
-        }
-      : {}),
-    voice: design
-      ? ""
-      : giga
-        ? l.voice === "voice_2"
-          ? "voice_2"
-          : "voice_1"
-        : l.voice || "",
-    text: required(
-      qwen
-        ? required(l.text)
-            .replace(/\[[^\[\]\n]*\]/g, " ")
-            .replace(/[ \t]+/g, " ")
-            .replace(/ +([.,!?…;:])/g, "$1")
-        : l.text,
-    ),
-  }));
-  const keys = [...new Set(lines.map((l) => l.voice))];
-  if (keys.length > 16) throw Error("Максимум 16 голосов");
-  if (keys.length > 1 && keys.includes(""))
-    throw Error("Для диалога с референсами выберите голос в каждой реплике");
-  const singlePass = !qwen && !giga && body.singlePass === true;
-  const turns = [];
-  for (const line of lines) {
-    if (
-      !turns.length ||
-      qwen ||
-      (!singlePass && turns.at(-1)[0].voice !== line.voice)
-    )
-      turns.push([]);
-    turns.at(-1).push(line);
-  }
-  const requests = turns.map((turn) => {
-    if (qwen) {
-      const { text: input, voice, instruct } = turn[0];
-      if (design)
-        return { input, options: { instruct: description || instruct } };
-      if (custom) {
-        if (
-          ![
-            "aiden",
-            "dylan",
-            "eric",
-            "ono_anna",
-            "ryan",
-            "serena",
-            "sohee",
-            "uncle_fu",
-            "vivian",
-          ].includes(voice)
-        )
-          throw Error("Select a Qwen3-TTS speaker");
-        return { input, options: { voice_id: voice, instruct } };
-      }
-      if (!voice) throw Error("Qwen3-TTS Base requires a reference");
-      return {
-        input,
-        reference: {
-          voice_ref: ref?.dest ?? file("voices", voice, "wav"),
-          reference_text: ref?.text ?? read("voices", voice).text,
-        },
-        options: {},
-      };
-    }
-    if (giga)
-      return {
-        input: turn
-          .map(({ text }) =>
-            required(
-              text
-                .replace(/\[[^\[\]\n]*\]/g, " ")
-                .replace(/[ \t]+/g, " ")
-                .replace(/ +([.,!?…;:])/g, "$1"),
-            ),
-          )
-          .join("\n"),
-        options: { voice_id: turn[0].voice },
-      };
-    const ids = [...new Set(turn.map((l) => l.voice))].filter(Boolean);
-    const tag = (id) => (id ? "<|speaker:" + ids.indexOf(id) + "|> " : "");
-    const input =
-      (description ? "[" + description + "] " : "") +
-      turn.map((l) => tag(l.voice) + l.text).join("\n");
-    const refs = ids.map((id) => ({
-      text: tag(id) + (ref?.text ?? read("voices", id).text),
-      [s2 ? "audio" : "audio_path"]: ref?.dest ?? file("voices", id, "wav"),
-    }));
-    return {
-      input,
-      options: refs.length
-        ? { multi_reference_cond: JSON.stringify(refs) }
-        : {},
-    };
-  });
+  const { description, lines, singlePass, sampling, requests } = prepare(
+    { family, variant },
+    body,
+    (id) => ({
+      path: ref?.dest ?? file("voices", id, "wav"),
+      text: ref?.text ?? read("voices", id).text,
+    }),
+  );
   const seed = body.seed == null ? randomInt(2147483647) : Number(body.seed);
   if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647)
     throw Error("Seed от 0 до 2147483647");
-  const sampling = {};
-  for (const [key, min, max, initial] of giga
-    ? [
-        ["speed", 0.25, 4, 1],
-        ["gain_db", -60, 40, 0],
-        ["noise_scale", 0, 2, 0.2],
-        ["sentence_pause_ms", 0, 5000, 500],
-      ]
-    : qwen
-      ? [
-          ["temperature", 0.01, 2, 0.9],
-          ["top_p", 0.01, 1, 1],
-          ["top_k", 1, 4097, 50],
-          ["max_tokens", 1, 2048, 1024],
-        ]
-      : [
-          ["temperature", 0, 2, s2 ? 0.8 : 1],
-          ["top_p", 0, 1, s2 ? 0.8 : 0.9],
-          ["top_k", 1, 4097, s2 ? 30 : 4097],
-          ["max_tokens", 1, 2048, 1024],
-        ]) {
-    const value =
-      (giga && key === "speed" ? body.sampling?.synthesisSpeed : undefined) ??
-      body.sampling?.[key] ??
-      initial;
-    if (
-      !Number.isFinite(value) ||
-      value < min ||
-      value > max ||
-      ((min === 1 || key === "sentence_pause_ms") && !Number.isInteger(value))
-    )
-      throw Error(key + " ∈ [" + min + ", " + max + "]");
-    sampling[key] = value;
-  }
-  if (qwen) {
-    const lang = body.sampling?.language || "auto";
-    if (
-      ![
-        "auto",
-        "ru",
-        "en",
-        "zh",
-        "ja",
-        "ko",
-        "de",
-        "fr",
-        "pt",
-        "es",
-        "it",
-      ].includes(lang)
-    )
-      throw Error("Unsupported language");
-    sampling.language = lang;
-  }
   const parts = [];
   let sampleRate;
   for (const request of requests) {
-    const part = await synthesize(request, seed, sampling, stream, emit);
+    const part = await synthesize(request, seed, stream, emit);
     if (requests.length === 1) {
       parts.push(part);
       break;
@@ -431,7 +224,7 @@ async function render(
 function turnAudio(wav) {
   if (wav.toString("ascii", 8, 12) !== "WAVE") throw Error("Invalid WAV");
   let rate;
-  for (let i = 12; i + 8 <= wav.length;) {
+  for (let i = 12; i + 8 <= wav.length; ) {
     const name = wav.toString("ascii", i, i + 4),
       size = wav.readUInt32LE(i + 4);
     i += 8;
@@ -451,30 +244,17 @@ function turnAudio(wav) {
   throw Error("Expected mono PCM16 dialogue audio");
 }
 
-async function synthesize(
-  { input, options, reference },
-  seed,
-  sampling,
-  stream,
-  emit,
-) {
+async function synthesize(request, seed, stream, emit) {
   const r = await fetch(base + "/v1/audio/speech", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: models.engineId(),
-      ...reference,
-      input,
-      options: ["gigaedge_tts", "qwen3_tts"].includes(models.family())
-        ? { ...options, ...sampling }
-        : options,
+      ...request,
       seed,
       ...(stream
         ? { response_format: "pcm", stream_format: "audio" }
         : { response_format: "wav" }),
-      ...(["gigaedge_tts", "qwen3_tts"].includes(models.family())
-        ? {}
-        : sampling),
     }),
     signal: AbortSignal.timeout(600000),
   });
@@ -743,6 +523,7 @@ const queue = generationQueue(store, models, render, {
 setInterval(() => models.tick(busy), 5000).unref();
 const setup = installer(root, models, store, () => queue.restore());
 const assets = {
+  "/profiles.js": "public/profiles.js",
   "/storage.js": "public/storage.js",
   "/performance.js": "public/performance.js",
   "/guppy-icon.svg": "public/guppy-icon.svg",
@@ -794,7 +575,8 @@ http
         }
         if (url === "/api/catalog") return json(directory.snapshot());
         if (url === "/api/storage-id") return json({ id: store.id });
-        if (url === "/api/data") return json(libraryData());
+        if (url === "/api/data")
+          return json({ voices: list("voices"), takes: list("takes") });
         if (url === "/api/status")
           return json({
             ...(await models.status()),
@@ -845,7 +627,7 @@ http
       }
       const b = JSON.parse(Buffer.concat(chunks));
       if (url === "/api/bootstrap")
-        return json({ ...store.bootstrap(b), jobs: queue.active() });
+        return json({ ...store.bootstrap(b), profiles, jobs: queue.active() });
       if (url === "/api/state") return json(store.change(b));
       if (url === "/api/backup-info") return json(store.backupInfo());
       if (url === "/api/backup") {
@@ -874,7 +656,7 @@ http
         if (
           busy ||
           !s.ready ||
-          s.family !== "fish_drama3" ||
+          !models.profile().tuning ||
           s.external ||
           !models.canRender()
         )
@@ -893,7 +675,7 @@ http
         return;
       }
       if (url === "/api/manage") {
-        const v = libraryData().voices.find((v) => v.id === b.id);
+        const v = read("voices", b.id);
         if (!v) throw Error("Missing voice");
         if (b.remove === true) {
           if (store.used(b.id) && !b.confirmUsed)
@@ -912,7 +694,7 @@ http
         return json(save("voices", v));
       }
       if (url === "/api/clone-preview") {
-        if (busy || !models.canRender() || models.family() === "gigaedge_tts")
+        if (busy || !models.canRender() || !models.profile().reference)
           return json({ error: "Model not ready" }, 409);
         busy = true;
         let reference;

@@ -1,0 +1,48 @@
+{
+  "family": "cosyvoice3",
+  "name": "CosyVoice 3",
+  "languages": [
+    "zh",
+    "en",
+    "ja",
+    "ko",
+    "de",
+    "es",
+    "fr",
+    "it",
+    "ru",
+    "yue"
+  ],
+  "adapter": "cosy",
+  "perLine": true,
+  "samplingInOptions": true,
+  "reference": "required",
+  "style": true,
+  "loraOption": "cosyvoice3.lora",
+  "parameters": {
+    "num_inference_steps": {
+      "type": "integer",
+      "label": [
+        "Шаги синтеза",
+        "Inference steps"
+      ],
+      "min": 1,
+      "max": 40,
+      "step": 1,
+      "default": 10
+    },
+    "synthesisSpeed": {
+      "default": 1,
+      "min": 0.5,
+      "max": 2
+    },
+    "top_k": {
+      "default": 25,
+      "max": 100,
+      "hint": [
+        "Число вариантов токена",
+        "Candidate tokens"
+      ]
+    }
+  }
+}

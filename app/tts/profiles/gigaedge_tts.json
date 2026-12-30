@@ -1,0 +1,47 @@
+{
+  "family": "gigaedge_tts",
+  "name": "GigaEdge TTS",
+  "group": "GigaEdge",
+  "adapter": "builtin",
+  "defaultSpeaker": "voice_1",
+  "stripAtRequest": true,
+  "samplingInOptions": true,
+  "speakers": {
+    "voice_1": {
+      "name": [
+        "Голос 1",
+        "Voice 1"
+      ],
+      "language": "ru",
+      "female": true,
+      "hue": 276
+    },
+    "voice_2": {
+      "name": [
+        "Голос 2",
+        "Voice 2"
+      ],
+      "language": "ru",
+      "female": false,
+      "hue": 185
+    }
+  },
+  "alternate": "voice_2",
+  "parameters": {
+    "synthesisSpeed": {
+      "default": 1
+    },
+    "gain_db": {
+      "default": 0
+    },
+    "noise_scale": {
+      "default": 0.2
+    },
+    "sentence_pause_ms": {
+      "default": 500
+    }
+  },
+  "languages": [
+    "ru"
+  ]
+}

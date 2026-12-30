@@ -1,3 +1,4 @@
+import { profileFor } from "./tts/registry.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -50,7 +51,7 @@ export function previewCache(root) {
     return pending.get(key);
   }
   async function warm(item) {
-    if (item.family !== "gigaedge_tts" && item.variant !== "1.7B-CustomVoice")
+    if (!profileFor(item).speakers)
       return;
     const files = keys.filter((k) => k.startsWith(item.family + "/"));
     for (let i = 0; i < files.length; i += 3)

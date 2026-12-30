@@ -5,7 +5,7 @@ const outdated = (l, t) =>
   (speechText(t.lines[0].text).trim() !== speechText(l.text).trim() ||
     t.lines[0].voice !== assigned(l) ||
     (t.lines[0].instruct || "") !== instruction(l).trim() ||
-    (t.family || "fish_drama3") !== family() ||
+    t.family !== family() ||
     (t.modelKey && t.modelKey !== modelInfo?.active));
 const gapOf = (l) => l.gap ?? 300;
 function editCheck(i) {

@@ -1,38 +1,48 @@
 // Voice origin is independent from the model currently reading a line.
 const sourceNames = () => ({
-  fish_drama3: "Drama 3",
-  fish_audio: "S2 Pro",
-  qwen3_tts: "Qwen3-TTS",
-  gigaedge_tts: "GigaEdge TTS",
+  ...Object.fromEntries(allProfiles.map((p) => [p.family, p.name])),
   import: tr("Аудиозапись", "Recording"),
 });
 function originOf(v) {
-  const key = v?.source || (v?.description ? "fish_drama3" : "import");
+  const key = v?.source || (v?.description ? defaultFamily : "import");
   return Object.hasOwn(sourceNames(), key) ? key : "import";
 }
 const voiceGroups = {
-  fish: "Drama 3 / S2 Pro / Qwen3-TTS Base",
-  gigaedge_tts: "GigaEdge TTS",
-  qwen3_tts: "Qwen3-TTS CustomVoice",
+  get references() {
+    return tr("Пользовательские голоса", "Custom voices");
+  },
+  ...Object.fromEntries(
+    allProfiles
+      .filter((p) => p.speakers)
+      .map((p) => [p.key, p.voiceGroup || p.name]),
+  ),
 };
-const voiceGroup = (v) => (v.builtin ? v.source : "fish");
+const voiceGroup = (v) =>
+  v.builtin ? speakerInfo[v.id].profile : "references";
 const sourceLabel = (v) => sourceNames()[originOf(v)];
 const builtinStars = new Set(storage.data.settings.guppyBuiltinStars || []);
-const speakerInfo = {
-  voice_1: ["ru", true, 276],
-  voice_2: ["ru", false, 185],
-  vivian: ["zh", true, 342],
-  serena: ["zh", true, 169],
-  uncle_fu: ["zh", false, 32],
-  dylan: ["zh", false, 208],
-  eric: ["zh", false, 85],
-  ryan: ["en", false, 260],
-  aiden: ["en", false, 11],
-  ono_anna: ["ja", true, 307],
-  sohee: ["ko", true, 191],
-};
+const speakerInfo = Object.fromEntries(
+  allProfiles.flatMap((p) =>
+    Object.entries(p.speakers || {}).map(([id, speaker]) => [
+      id,
+      { ...speaker, profile: p.key, source: p.family },
+    ]),
+  ),
+);
+function builtIn(id) {
+  const speaker = speakerInfo[id];
+  if (!speaker) return "";
+  const name = localized(speaker.name);
+  return Array.isArray(speaker.name)
+    ? name +
+        " · " +
+        (speaker.female ? tr("Женский", "Female") : tr("Мужской", "Male"))
+    : name;
+}
 function speakerLabel(id) {
-  const [language, female] = speakerInfo[id];
+  const { language, female } = speakerInfo[id];
+  if (!language)
+    return female ? tr("Женский", "Female") : tr("Мужской", "Male");
   const lang = new Intl.DisplayNames([locale], { type: "language" }).of(
     language,
   );
@@ -41,25 +51,19 @@ function speakerLabel(id) {
   );
 }
 const previewUrl = (id) =>
-  "/previews/" +
-  (qwenSpeakers[id] ? "qwen3_tts" : "gigaedge_tts") +
-  "/" +
-  id +
-  ".mp3";
+  "/previews/" + speakerInfo[id].source + "/" + id + ".mp3";
 function stockVoices() {
-  const ids = modelInfo?.items?.some((i) => i.family === "gigaedge_tts")
-    ? ["voice_1", "voice_2"]
-    : [];
-  if (modelInfo?.items?.some((i) => i.variant === "1.7B-CustomVoice"))
-    ids.push(...Object.keys(qwenSpeakers));
-  return ids.map((id) => ({
-    id,
-    name: qwenSpeakers[id] || builtIn(id).split(" · ")[0],
-    description: speakerLabel(id),
-    builtin: true,
-    source: qwenSpeakers[id] ? "qwen3_tts" : "gigaedge_tts",
-    favorite: builtinStars.has(id),
-  }));
+  const installed = new Set(modelInfo?.items?.map((i) => itemProfile(i).key));
+  return Object.entries(speakerInfo)
+    .filter(([, s]) => installed.has(s.profile))
+    .map(([id, s]) => ({
+      id,
+      name: localized(s.name),
+      description: speakerLabel(id),
+      builtin: true,
+      source: s.source,
+      favorite: builtinStars.has(id),
+    }));
 }
 let scope = "all",
   groupFilter = "all",
@@ -78,11 +82,7 @@ function segments(items, current, handler) {
     "</div>"
   );
 }
-function stock(id) {
-  return (
-    Object.hasOwn(qwenSpeakers, id) || id === "voice_1" || id === "voice_2"
-  );
-}
+const stock = (id) => Object.hasOwn(speakerInfo, id);
 function star(v) {
   const label = tr("Избранное", "Favorite");
   return `<button class="voiceStar" title="${label}" aria-label="${label}" aria-pressed="${!!v.favorite}" onclick="toggleVoiceStar('${v.id}',this)">${icon("star")}</button>`;
@@ -254,27 +254,26 @@ function openVoice(id) {
   icons();
 }
 function editInstruction() {
-  const design = qwenKind() === "VoiceDesign";
-  const line = lines[active],
-    key = design ? "qDesign" : "qStyle";
+  const design = currentProfile().inlineDesign;
+  const line = lines[active];
   modal(
     design
       ? tr("Описание голоса", "Voice description")
       : tr("Стиль речи", "Speaking style"),
     `<form><textarea id="qInstruction" rows="4" maxlength="500" autofocus
-      placeholder="${design ? tr("Тёплый низкий голос рассказчика", "Warm, deep narrator voice") : tr("Тихо и радостно", "Quiet and joyful")}">${esc(line[key] || "")}</textarea>
+      placeholder="${design ? tr("Тёплый низкий голос рассказчика", "Warm, deep narrator voice") : tr("Тихо и радостно", "Quiet and joyful")}">${esc(instruction(line))}</textarea>
       <button class="primary">${tr("Применить", "Apply")}</button></form>`,
   );
   $("dialog form").onsubmit = (e) => {
     e.preventDefault();
-    line[key] = $("#qInstruction").value.trim();
+    setAssignment(line, { instruction: $("#qInstruction").value.trim() });
     dlg.close();
     persist();
     turns();
   };
 }
 function picker() {
-  if (qwenKind() === "VoiceDesign") return editInstruction();
+  if (currentProfile().inlineDesign) return editInstruction();
   modal(
     tr("Выберите голос", "Choose a voice"),
     `<small class="voiceContext">${tr("Озвучивает", "Using")} · ${sourceNames()[family()]}</small>
@@ -288,12 +287,12 @@ function picker() {
 function drawChoices() {
   listener?.pause();
   const q = $("#findVoice").value,
-    group = usesReference() ? "fish" : family(),
+    group = usesReference() ? "references" : currentProfile().key,
     id = assigned(lines[active]);
   const list = (
     usesReference()
       ? voices
-      : stockVoices().filter((v) => v.source === family())
+      : stockVoices().filter((v) => voiceGroup(v) === group)
   ).filter((v) => matchesVoice(v, q));
   const sections = [
     [tr("Избранное", "Favorites"), list.filter((v) => v.favorite)],
@@ -304,7 +303,7 @@ function drawChoices() {
       ${avatar(v.id)}<span>${esc(v.name)}${v.builtin ? `<small>${esc(speakerLabel(v.id))}</small>` : ""}</span>${v.id === id ? icon("check") : ""}</button>
       ${v.id ? star(v) + `<button class="audition" title="${tr("Воспроизвести / пауза", "Play / pause")}" onclick="audition(this,'${v.id}')">${icon("play")}</button>` : ""}</div>`;
   $("#choices").innerHTML =
-    (!q && usesCues()
+    (!q && currentProfile().reference === "optional"
       ? row({ id: "", name: tr("Голос модели", "Model voice") })
       : "") +
       sections
@@ -319,11 +318,7 @@ function drawChoices() {
 function pickLibraryVoice(id) {
   const builtin = stock(id);
   const compatible = (i) =>
-    !builtin
-      ? canClone(i)
-      : qwenSpeakers[id]
-        ? i.variant === "1.7B-CustomVoice"
-        : i.family === "gigaedge_tts";
+    builtin ? itemProfile(i).key === speakerInfo[id].profile : canClone(i);
   if (
     (activeItem() && compatible(activeItem())) ||
     (modelInfo?.external && !builtin)
@@ -416,10 +411,9 @@ function creationPage() {
     ws.innerHTML =
       '<div class="scroll full"><div class="designer"></div></div>';
     voiceForm(null, $(".designer"));
-  } else if (family() === "fish_drama3" || qwenKind() === "VoiceDesign")
-    design();
+  } else if (currentProfile().design) design();
   else
-    ws.innerHTML = `<div class="scroll full"><div class="designer"><h2>${tr("Дизайн голоса", "Voice design")}</h2><p>${tr("Выберите Drama 3 или Qwen3-TTS VoiceDesign для создания голоса по описанию. Для готовой записи перейдите в «Клонирование».", "Choose Drama 3 or Qwen3-TTS VoiceDesign to design a voice from a description, or open Cloning to use a recording.")}</p></div></div>`;
+    ws.innerHTML = `<div class="scroll full"><div class="designer"><h2>${tr("Дизайн голоса", "Voice design")}</h2><p>${tr("Выберите модель, которая создаёт голос по описанию. Для готовой записи перейдите в «Клонирование».", "Choose a compatible model to design a voice from a description, or open Cloning to use a recording.")}</p></div></div>`;
   $(".designer").insertAdjacentHTML(
     "afterbegin",
     `<div class="createHeader">${segments({ design: tr("Дизайн голоса", "Voice design"), clone: tr("Клонирование", "Cloning") }, creation, "createTab")}${modelField(creation)}</div>`,

@@ -5,15 +5,15 @@
   </picture>
 </p>
 
-# Guppy — Local TTS WebUI for Fish Audio, Qwen3-TTS and GigaEdge
+# Guppy — Local TTS WebUI for nine model families
 
-Guppy is a local speech editor for **Fish Audio Drama 3, S2 Pro, Qwen3-TTS and GigaEdge TTS**. It runs GGUF models through [audio.cpp](https://github.com/0xShug0/audio.cpp) and opens in your browser.
+Guppy is a local speech editor for **Drama 3, S2 Pro, Qwen3-TTS, GigaEdge, OmniVoice, VoxCPM2, XTTS v2, Supertonic 3 and CosyVoice 3**. It runs GGUF models through [audio.cpp](https://github.com/0xShug0/audio.cpp) and opens in your browser.
 
 Design a voice from a description, clone one from a recording or audition built-in speakers. Write a dialogue, compare takes line by line and export the whole scene or individual clips. Once the runtime and weights are installed, you can synthesize and edit offline.
 
 ![Writing a two-speaker dialogue with audio tags in Guppy](public/demo.gif)
 
-**Upgrading to v1.4.1?** [Read the migration steps](#updating-an-existing-installation) before clearing browser data. Guppy now stores your work in a local SQLite database. The last model loads on demand by default.
+**Upgrading to v1.4.3?** [Read the migration steps](#updating-an-existing-installation) before clearing browser data. Guppy now stores your work in a local SQLite database. The last model loads on demand by default.
 
 ## Quick start
 
@@ -26,7 +26,7 @@ One ZIP works on both platforms. It includes the editor, local server and launch
 | Windows x64 | Double-click `START.bat` | 1.15 GB | NVIDIA GPU and CUDA 12.4-compatible driver, PowerShell, curl.exe, tar.exe |
 | Linux x64 (experimental) | Run `sh start.sh` | 152 MB | Vulkan driver, libgomp, curl, tar, xz, sha256sum |
 
-¹ Includes Node.js, FFmpeg and audio.cpp. **Model weights are separate** and take another 0.21–25 GB per model. Linux has not been tested end to end.
+¹ Includes Node.js, FFmpeg and audio.cpp. **Model weights are separate** and take another 0.19–25 GB per model. Linux has not been tested end to end.
 
 1. Extract the ZIP to a writable folder and run the launcher. Keep the terminal open. It installs Node.js 24.9.0 in `runtime/` and opens [Guppy](http://127.0.0.1:8894) in your browser.
 2. Choose a folder for FFmpeg and audio.cpp. The installer shows the required free space, including room for extraction. Windows downloads prebuilt CUDA libraries. You only need the driver, with no CUDA Toolkit or compilation step.
@@ -39,7 +39,9 @@ Once the server accepts a job, you can close the tab. Guppy keeps rendering whil
 
 Stop Guppy and back up `data/`. Copy the **contents** of the new `Guppy/` folder into your existing installation, replacing matching files. Keep `runtime/`, `data/`, any custom component folder and all model files. Guppy reuses compatible components and the saved model path.
 
-**Upgrading to 1.4.1.** Start Guppy and visit the exact address you used before, including the port, in the same browser profile. For example, `localhost` and `127.0.0.1` have separate browser storage. Repeat this once for each profile or address that holds workspaces.
+**Upgrading from 1.4.1.** Close all editor tabs before replacing the files. On first startup Guppy saves a database snapshot under `data/backups/before-1.4.3-*.db` and upgrades voice assignments, presets and history in one transaction. WAV files stay in place. To return to an earlier version, stop the server and restore your full pre-upgrade backup. Earlier versions cannot open the upgraded database.
+
+**Upgrading from browser storage (1.4.0 or earlier).** Start Guppy and visit the exact address you used before, including the port, in the same browser profile. For example, `localhost` and `127.0.0.1` have separate browser storage. Repeat this once for each profile or address that holds workspaces.
 
 Guppy imports the old JSON metadata on startup and reads legacy workspaces and preferences when you open the editor. It leaves the original files and browser keys untouched. The first import establishes the preferences. Subsequent profiles add missing workspaces, presets, tags and favorites. A conflicting workspace is kept as a separate copy. After migration, all browsers connected to this installation use the same library and workspaces. Avoid editing the same workspace in two tabs at once. If a save conflicts, download your edits from the warning before refreshing.
 
@@ -57,6 +59,13 @@ Use the model selector in the editor sidebar or the Models page to switch or unl
 | [Qwen3-TTS Base](https://huggingface.co/audio-cpp/audio.cpp-gguf) | 0.6B and 1.7B Q8_0 (1.99 and 2.70 GB) | Choose a recording and transcript for each speaker |
 | Qwen3-TTS CustomVoice | 1.7B Q8_0 (2.82 GB) | Nine speakers and a style instruction per line |
 | Qwen3-TTS VoiceDesign | 1.7B Q8_0 (2.82 GB) | Design a voice by description or enter a prompt per line |
+| OmniVoice | Q8_0, F16, BF16 | Automatic voice, cloning, voice design and 13 nonverbal tags |
+| VoxCPM2 | Q8_0, BF16, original | Voice design, cloning and per-line style |
+| [XTTS v2](https://huggingface.co/onicubag/xTTSv2-GGUF) | Q8_0 with F16 vocoder and mel normalization | Reference recording and explicit language |
+| Supertonic 3 | Q8_0, F16, original | Ten built-in speakers, speed and language controls |
+| CosyVoice 3 | Q8_0, F32 | Cloning and per-line instructions. Local LoRA path and scale in model performance settings |
+
+Use the catalog for XTTS v2 so all three files are downloaded together. Keep the companion files beside the GPT file. Removing the primary model leaves the companion files in place. Select the speech language explicitly for XTTS v2 and Supertonic 3. Both default to Russian.
 
 **Models → Catalog** searches a curated index. Filter by language and features, then sort by name, file size, repository updates, downloads or likes. The links point to the actual weight repositories. Hugging Face reports monthly downloads and likes per repository, so models hosted together share those counts. The catalog checks GitHub for additional compatible builds and Hugging Face for statistics when opened. Local copies remain available offline. The editor picker lists installed models only.
 
@@ -72,8 +81,8 @@ Presets are separate per family. Dialogue editing can mix takes from different m
 
 ### Voices and navigation
 
-- **Create voice → Voice design** uses Drama 3 or Qwen3-TTS VoiceDesign. **Cloning** accepts WAV and an exact transcript. With Drama 3, S2 Pro or Qwen3-TTS Base selected, try a short synthesis before saving the reference. The temporary preview stays out of History.
-- **Voices** groups voices by compatibility. Drama 3, S2 Pro and Qwen3-TTS Base share one library of recordings. Filter by model group, folder, favorites or built-in voices. GigaEdge has two built-in voices and Qwen3-TTS CustomVoice has nine. Guppy caches their MP3 previews under `data/previews/` when the corresponding weights are installed. Source checkouts use local MP3s. Portable builds download previews from the Guppy GitHub repository and check their SHA-256. Playback retries missing previews when online.
+- **Create voice → Voice design** supports Drama 3, Qwen3-TTS VoiceDesign, OmniVoice and VoxCPM2. **Cloning** accepts WAV and a transcript. Try a short synthesis before saving the reference. The temporary preview stays out of History.
+- **Custom voices** holds recordings shared by compatible models. The release includes MP3 previews for GigaEdge, Qwen3-TTS CustomVoice and Supertonic 3. Guppy verifies their SHA-256 before caching them locally.
 - New recordings saved from takes retain the originating model, quantization when known, seed and synthesis settings. Guppy tries to match older references to local takes. You can label unmatched recordings in the voice editor.
 - **Text to speech** keeps audio tags and parameters on the right. **Edit dialogue** stays above the script. Use the sidebar button on narrow screens.
 - **History** shows 12 recordings at a time and loads more as you scroll. Search across all recordings by workspace, text or voice. New dialogue recordings show the workspace, line number and take number. Expand the details to see the seed.

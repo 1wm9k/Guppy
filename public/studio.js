@@ -1,61 +1,8 @@
-let modelInfo;
-const family = () => modelInfo?.family || "fish_drama3",
-  isGiga = () => family() === "gigaedge_tts";
-const isQwen = () => family() === "qwen3_tts";
-const usesCues = () => ["fish_drama3", "fish_audio"].includes(family());
-const qwenKind = () =>
-  isQwen()
-    ? modelInfo.items
-        .find((i) => i.id === modelInfo.active)
-        ?.variant?.split("-")[1]
-    : "";
-const qwenSpeakers = {
-  vivian: "Vivian",
-  serena: "Serena",
-  uncle_fu: "Uncle Fu",
-  dylan: "Dylan",
-  eric: "Eric",
-  ryan: "Ryan",
-  aiden: "Aiden",
-  ono_anna: "Ono Anna",
-  sohee: "Sohee",
-};
-const qwenLanguages = [
-  "zh",
-  "en",
-  "ja",
-  "ko",
-  "de",
-  "fr",
-  "ru",
-  "pt",
-  "es",
-  "it",
-];
-const usesReference = () => usesCues() || qwenKind() === "Base";
-const instruction = (l) =>
-  qwenKind() === "VoiceDesign"
-    ? l.qDesign || ""
-    : qwenKind() === "CustomVoice"
-      ? l.qStyle || ""
-      : "";
-const builtIn = (id) =>
-  id === "voice_2"
-    ? tr("Голос 2 · Мужской", "Voice 2 · Male")
-    : tr("Голос 1 · Женский", "Voice 1 · Female");
-const assigned = (l) =>
-  isGiga()
-    ? l.builtin || "voice_1"
-    : qwenKind() === "CustomVoice"
-      ? l.qSpeaker || "vivian"
-      : qwenKind() === "VoiceDesign"
-        ? ""
-        : l.voice;
 const prefs = {
   autoplay: false,
   count: 1,
   previewCount: 1,
-  presets: [],
+  modelPresets: {},
   stars: [],
   custom: [],
   format: "wav",
@@ -300,10 +247,7 @@ function extraSettings() {
 }
 function presets(panel, refresh) {
   const countKey = page === "design" ? "previewCount" : "count";
-  const savedPresets =
-    family() === "fish_drama3"
-      ? prefs.presets
-      : ((prefs.modelPresets ??= {})[family()] ??= []);
+  const savedPresets = (prefs.modelPresets[family()] ??= []);
   panel.insertAdjacentHTML(
     "afterbegin",
     `<div class="presetBar row">
@@ -313,7 +257,7 @@ function presets(panel, refresh) {
  <span class="grow"></span><label>${tr("Дубли", "Takes")}<select title="${tr("При заданном Seed каждый следующий дубль прибавляет 1", "A fixed seed increments by one per take")}" id="takeCount">${Array.from({ length: 8 }, (_, i) => "<option>" + (i + 1) + "</option>").join("")}</select></label></div>`,
   );
   let updateMode;
-  if (usesCues() && !panel.closest(".designer")) {
+  if (currentProfile().singlePass && !panel.closest(".designer")) {
     $(".presetBar").insertAdjacentHTML(
       "beforeend",
       `<div class="dialogMode" role="group" aria-label="${tr("Режим диалога", "Dialogue mode")}" aria-describedby="modeHint">
@@ -371,7 +315,7 @@ function presets(panel, refresh) {
   list.onchange = () => {
     const preset = savedPresets[list.value];
     if (!preset) return sync();
-    sampling = { ...preset.sampling };
+    sampling = readSampling(preset.sampling);
     seed = preset.seed;
     prefs[countKey] = preset.count ?? prefs[countKey];
     prefs.singlePass = preset.singlePass ?? !!prefs.singlePass;
@@ -379,11 +323,7 @@ function presets(panel, refresh) {
     savePrefs();
     goState();
     $("#seed").value = seed;
-    for (const key of Object.keys(defaults)) {
-      if (key === "language")
-        $("#qLanguage").value = sampling.language || "auto";
-      else $("#" + key).value = $("#" + key + "Range").value = sampling[key];
-    }
+    syncSamplingInputs();
     persist();
     refresh();
   };
@@ -491,7 +431,7 @@ function tags() {
   const q = normal(filter),
     fav = tab === "★" && !q;
   const entries = [
-    [tr("Мои теги", "My tags"), prefs.custom],
+    [tr("Мои теги", "My tags"), currentProfile().tags ? [] : prefs.custom],
     ...Object.entries(groups),
   ];
   $("#tags").innerHTML =
@@ -626,18 +566,18 @@ function runBatch(chosen, designMode, retry, tracks) {
   if (
     retry &&
     ((retry.modelKey && retry.modelKey !== modelInfo?.active) ||
-      (retry.family || "fish_drama3") !== family())
+      (retry.family || defaultFamily) !== family())
   )
     return notify(
       tr("Выберите исходную модель", "Select the original model first"),
     );
   if (usesReference() && chosen.some((l) => l.voice && !get(l.voice)))
     return notify(tr("Замените удалённый голос", "Replace the deleted voice"));
-  if (qwenKind() === "Base" && chosen.some((l) => !l.voice))
+  if (currentProfile().reference === "required" && chosen.some((l) => !l.voice))
     return notify(
       tr(
-        "Для Qwen3-TTS Base выберите голос в каждой реплике",
-        "Choose a reference for each Qwen3-TTS Base line",
+        "Выберите голос в каждой реплике",
+        "Choose a reference for every line",
       ),
     );
   const first = retry || seed === "" ? null : Number(seed);
@@ -828,7 +768,6 @@ function persist() {
     desc,
     script: script === demo ? undefined : script,
     seed,
-    sampling: family() === "fish_drama3" ? sampling : project.sampling,
     modelSampling: { ...project.modelSampling, [family()]: sampling },
     result: result?.id,
     preview: preview?.id,

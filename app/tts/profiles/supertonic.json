@@ -1,0 +1,122 @@
+{
+  "family": "supertonic",
+  "name": "Supertonic 3",
+  "languages": [
+    "en",
+    "ko",
+    "ja",
+    "ar",
+    "bg",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "es",
+    "et",
+    "fi",
+    "fr",
+    "hi",
+    "hr",
+    "hu",
+    "id",
+    "it",
+    "lt",
+    "lv",
+    "nl",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sk",
+    "sl",
+    "sv",
+    "tr",
+    "uk",
+    "vi"
+  ],
+  "adapter": "builtin",
+  "perLine": true,
+  "samplingInOptions": true,
+  "defaultSpeaker": "M1",
+  "alternate": "F1",
+  "speakers": {
+    "M1": {
+      "name": "M1",
+      "female": false,
+      "hue": 60
+    },
+    "M2": {
+      "name": "M2",
+      "female": false,
+      "hue": 120
+    },
+    "M3": {
+      "name": "M3",
+      "female": false,
+      "hue": 180
+    },
+    "M4": {
+      "name": "M4",
+      "female": false,
+      "hue": 240
+    },
+    "M5": {
+      "name": "M5",
+      "female": false,
+      "hue": 300
+    },
+    "F1": {
+      "name": "F1",
+      "female": true,
+      "hue": 90
+    },
+    "F2": {
+      "name": "F2",
+      "female": true,
+      "hue": 150
+    },
+    "F3": {
+      "name": "F3",
+      "female": true,
+      "hue": 210
+    },
+    "F4": {
+      "name": "F4",
+      "female": true,
+      "hue": 270
+    },
+    "F5": {
+      "name": "F5",
+      "female": true,
+      "hue": 330
+    }
+  },
+  "parameters": {
+    "language": {
+      "type": "select",
+      "label": [
+        "Язык речи",
+        "Speech language"
+      ],
+      "choices": "supported",
+      "controlId": "speechLanguage",
+      "default": "ru"
+    },
+    "num_inference_steps": {
+      "type": "integer",
+      "label": [
+        "Шаги синтеза",
+        "Inference steps"
+      ],
+      "min": 1,
+      "max": 40,
+      "step": 1,
+      "default": 8
+    },
+    "synthesisSpeed": {
+      "default": 1.05,
+      "min": 0.5,
+      "max": 2
+    }
+  }
+}
