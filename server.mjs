@@ -1,6 +1,8 @@
 import { crc32 } from "node:zlib";
 import { pcmWave } from "./performance.mjs";
 import { installer } from "./install.mjs";
+import { catalogService } from "./catalog.mjs";
+import { previewCache } from "./previews.mjs";
 import { manager } from "./models.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -10,10 +12,13 @@ import { randomUUID, randomInt } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 process.chdir(path.dirname(fileURLToPath(import.meta.url)));
-const base = process.env.DRAMA_URL || "http://127.0.0.1:8893",
+const base =
+    process.env.DRAMA_URL ||
+    "http://127.0.0.1:" + (process.env.GUPPY_ENGINE_PORT || 8893),
   model = process.env.DRAMA_MODEL || "drama3";
 const port = Number(process.env.PORT || 8894),
   root = path.resolve(process.env.STUDIO_DATA || "data");
+const directory = catalogService(root);
 const run = promisify(execFile),
   idOK = (id) => /^[a-f0-9-]{36}$/.test(id);
 function file(k, id, ext = "json") {
@@ -41,16 +46,119 @@ function required(x, max = 4000) {
     throw Error("Проверьте текст и длину полей");
   return x.trim();
 }
-async function voice(body) {
+const origins = [
+  "fish_drama3",
+  "fish_audio",
+  "gigaedge_tts",
+  "qwen3_tts",
+  "import",
+  "unknown",
+];
+function provenance(t) {
+  return {
+    variant: t.variant,
+    source: t.family || "fish_drama3",
+    take: t.id,
+    modelKey: t.modelKey,
+    quant: t.quant,
+    seed: t.seed,
+    sampling: t.sampling,
+  };
+}
+// Pre-manager voices were copied byte-for-byte from a single take.
+// Index by file size before reading audio, and keep uncertain matches unassigned.
+function libraryData() {
+  const voices = list("voices"),
+    takes = list("takes");
+  const legacy = voices.filter((v) => !v.source);
+  if (legacy.length) {
+    const bySize = new Map();
+    for (const v of legacy) {
+      v.source = v.description ? "fish_drama3" : "unknown";
+      const path = file("voices", v.id, "wav"),
+        n = fs.statSync(path, { throwIfNoEntry: false })?.size;
+      if (!n) continue;
+      if (!bySize.has(n)) bySize.set(n, []);
+      bySize.get(n).push(v);
+    }
+    for (const t of takes) {
+      if (t.lines.length !== 1) continue;
+      const path = file("takes", t.id, "wav");
+      const candidates = bySize.get(
+        fs.statSync(path, { throwIfNoEntry: false })?.size,
+      );
+      if (!candidates) continue;
+      for (const v of candidates) {
+        if (
+          !v.take &&
+          v.time >= t.time &&
+          fs
+            .readFileSync(path)
+            .equals(fs.readFileSync(file("voices", v.id, "wav")))
+        )
+          Object.assign(v, provenance(t));
+      }
+    }
+  }
+  return { voices, takes };
+}
+// Stage only exact, user-selected derivatives. Never infer ownership from a family label.
+function stageVoices(item, ids) {
+  if (ids === undefined || (Array.isArray(ids) && !ids.length)) return;
+  if (!Array.isArray(ids) || new Set(ids).size !== ids.length)
+    throw Error("Invalid voices");
+  const moved = [];
+  const rollback = () => {
+    for (const [src, tmp] of moved.reverse()) fs.renameSync(tmp, src);
+  };
+  try {
+    for (const id of ids) {
+      const v = read("voices", id);
+      if (
+        !v.take ||
+        v.modelKey !== item.id ||
+        v.id !== id ||
+        read("takes", v.take).modelKey !== item.id
+      )
+        throw Error("Voice changed");
+      for (const ext of ["json", "wav"]) {
+        const src = file("voices", id, ext),
+          tmp = src + "." + randomUUID() + ".tmp";
+        if (!fs.lstatSync(src).isFile()) throw Error("Invalid voice");
+        fs.renameSync(src, tmp);
+        moved.push([src, tmp]);
+      }
+    }
+  } catch (e) {
+    rollback();
+    throw e;
+  }
+  return {
+    rollback,
+    commit() {
+      for (const [, tmp] of moved) {
+        try {
+          fs.unlinkSync(tmp);
+        } catch (e) {
+          console.warn("Voice cleanup", e.message);
+        }
+      }
+      return ids;
+    },
+  };
+}
+async function voice(body, temporary = false) {
   const id = randomUUID(),
     name = required(body.name, 80),
     text = required(body.text),
-    dest = file("voices", id, "wav");
-  let description = "";
+    dest = temporary ? path.join(root, id + ".wav") : file("voices", id, "wav");
+  let description = "",
+    origin = { source: "import" };
   if (body.take) {
     const t = read("takes", body.take);
     if (t.lines.length !== 1) throw Error("Выберите запись одного голоса");
     description = t.description;
+    origin = provenance(t);
     fs.copyFileSync(file("takes", t.id, "wav"), dest);
   } else {
     const tmp = dest + ".input";
@@ -89,12 +197,31 @@ async function voice(body) {
       fs.rmSync(tmp, { force: true });
     }
   }
-  return save("voices", { id, name, text, description, time: Date.now() });
+  if (temporary) return { id, text, dest };
+  return save("voices", {
+    id,
+    name,
+    text,
+    description,
+    ...origin,
+    time: Date.now(),
+  });
 }
 let busy = false;
-async function render(body, emit, trial = false) {
+async function render(body, emit, trial = false, ref = null) {
   const started = performance.now(),
     stream = models.streaming();
+  const family = models.family(),
+    variant = models.variant(),
+    qwen = family === "qwen3_tts",
+    custom = variant === "1.7B-CustomVoice",
+    design = variant === "1.7B-VoiceDesign",
+    giga = family === "gigaedge_tts",
+    s2 = family === "fish_audio";
+  if (body.modelKey && body.modelKey !== models.active())
+    throw Error("Model changed");
+  if (body.description && family !== "fish_drama3" && !design)
+    throw Error("Choose Drama 3 or Qwen3-TTS VoiceDesign");
   const description = body.description ? required(body.description, 500) : "";
   if (
     !Array.isArray(body.lines) ||
@@ -103,29 +230,98 @@ async function render(body, emit, trial = false) {
   )
     throw Error("Проверьте реплики");
   const lines = body.lines.map((l) => ({
-    voice: l.voice || "",
-    text: required(l.text),
+    ...(qwen && (custom || design)
+      ? {
+          instruct: String(l.instruct || "")
+            .trim()
+            .slice(0, 500),
+        }
+      : {}),
+    voice: design
+      ? ""
+      : giga
+        ? l.voice === "voice_2"
+          ? "voice_2"
+          : "voice_1"
+        : l.voice || "",
+    text: required(
+      qwen
+        ? required(l.text)
+            .replace(/\[[^\[\]\n]*\]/g, " ")
+            .replace(/[ \t]+/g, " ")
+            .replace(/ +([.,!?…;:])/g, "$1")
+        : l.text,
+    ),
   }));
   const keys = [...new Set(lines.map((l) => l.voice))];
   if (keys.length > 16) throw Error("Максимум 16 голосов");
   if (keys.length > 1 && keys.includes(""))
     throw Error("Для диалога с референсами выберите голос в каждой реплике");
-  const singlePass = body.singlePass === true;
+  const singlePass = !qwen && !giga && body.singlePass === true;
   const turns = [];
   for (const line of lines) {
-    if (!turns.length || (!singlePass && turns.at(-1)[0].voice !== line.voice))
+    if (
+      !turns.length ||
+      qwen ||
+      (!singlePass && turns.at(-1)[0].voice !== line.voice)
+    )
       turns.push([]);
     turns.at(-1).push(line);
   }
   const requests = turns.map((turn) => {
+    if (qwen) {
+      const { text: input, voice, instruct } = turn[0];
+      if (design)
+        return { input, options: { instruct: description || instruct } };
+      if (custom) {
+        if (
+          ![
+            "aiden",
+            "dylan",
+            "eric",
+            "ono_anna",
+            "ryan",
+            "serena",
+            "sohee",
+            "uncle_fu",
+            "vivian",
+          ].includes(voice)
+        )
+          throw Error("Select a Qwen3-TTS speaker");
+        return { input, options: { voice_id: voice, instruct } };
+      }
+      if (!voice) throw Error("Qwen3-TTS Base requires a reference");
+      return {
+        input,
+        reference: {
+          voice_ref: ref?.dest ?? file("voices", voice, "wav"),
+          reference_text: ref?.text ?? read("voices", voice).text,
+        },
+        options: {},
+      };
+    }
+    if (giga)
+      return {
+        input: turn
+          .map(({ text }) =>
+            required(
+              text
+                .replace(/\[[^\[\]\n]*\]/g, " ")
+                .replace(/[ \t]+/g, " ")
+                .replace(/ +([.,!?…;:])/g, "$1"),
+            ),
+          )
+          .join("\n"),
+        options: { voice_id: turn[0].voice },
+      };
     const ids = [...new Set(turn.map((l) => l.voice))].filter(Boolean);
     const tag = (id) => (id ? "<|speaker:" + ids.indexOf(id) + "|> " : "");
     const input =
       (description ? "[" + description + "] " : "") +
       turn.map((l) => tag(l.voice) + l.text).join("\n");
     const refs = ids.map((id) => ({
-      text: tag(id) + read("voices", id).text,
-      audio_path: file("voices", id, "wav"),
+      text: tag(id) + (ref?.text ?? read("voices", id).text),
+      [s2 ? "audio" : "audio_path"]: ref?.dest ?? file("voices", id, "wav"),
     }));
     return {
       input,
@@ -138,21 +334,58 @@ async function render(body, emit, trial = false) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647)
     throw Error("Seed от 0 до 2147483647");
   const sampling = {};
-  for (const [key, min, max, initial] of [
-    ["temperature", 0, 2, 1],
-    ["top_p", 0, 1, 0.9],
-    ["top_k", 1, 4097, 4097],
-    ["max_tokens", 1, 2048, 1024],
-  ]) {
-    const value = body.sampling?.[key] ?? initial;
+  for (const [key, min, max, initial] of giga
+    ? [
+        ["speed", 0.25, 4, 1],
+        ["gain_db", -60, 40, 0],
+        ["noise_scale", 0, 2, 0.2],
+        ["sentence_pause_ms", 0, 5000, 500],
+      ]
+    : qwen
+      ? [
+          ["temperature", 0.01, 2, 0.9],
+          ["top_p", 0.01, 1, 1],
+          ["top_k", 1, 4097, 50],
+          ["max_tokens", 1, 2048, 1024],
+        ]
+      : [
+          ["temperature", 0, 2, s2 ? 0.8 : 1],
+          ["top_p", 0, 1, s2 ? 0.8 : 0.9],
+          ["top_k", 1, 4097, s2 ? 30 : 4097],
+          ["max_tokens", 1, 2048, 1024],
+        ]) {
+    const value =
+      (giga && key === "speed" ? body.sampling?.synthesisSpeed : undefined) ??
+      body.sampling?.[key] ??
+      initial;
     if (
       !Number.isFinite(value) ||
       value < min ||
       value > max ||
-      (min === 1 && !Number.isInteger(value))
+      ((min === 1 || key === "sentence_pause_ms") && !Number.isInteger(value))
     )
       throw Error(key + " ∈ [" + min + ", " + max + "]");
     sampling[key] = value;
+  }
+  if (qwen) {
+    const lang = body.sampling?.language || "auto";
+    if (
+      ![
+        "auto",
+        "ru",
+        "en",
+        "zh",
+        "ja",
+        "ko",
+        "de",
+        "fr",
+        "pt",
+        "es",
+        "it",
+      ].includes(lang)
+    )
+      throw Error("Unsupported language");
+    sampling.language = lang;
   }
   const parts = [];
   let sampleRate;
@@ -178,11 +411,16 @@ async function render(body, emit, trial = false) {
     wav.readUInt32LE(28);
   if (!duration) throw Error("Empty WAV");
   const metrics = { elapsed, duration, rtf: elapsed / duration };
+  if (ref) return wav;
   if (trial) return metrics;
   const id = randomUUID();
   fs.writeFileSync(file("takes", id, "wav"), wav);
   return save("takes", {
     metrics,
+    variant,
+    family,
+    modelKey: models.active(),
+    quant: models.quant(),
     singlePass,
     id,
     time: Date.now(),
@@ -216,23 +454,35 @@ function turnAudio(wav) {
   throw Error("Expected mono PCM16 dialogue audio");
 }
 
-async function synthesize({ input, options }, seed, sampling, stream, emit) {
+async function synthesize(
+  { input, options, reference },
+  seed,
+  sampling,
+  stream,
+  emit,
+) {
   const r = await fetch(base + "/v1/audio/speech", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model,
+      model: models.engineId(),
+      ...reference,
       input,
-      options,
+      options: ["gigaedge_tts", "qwen3_tts"].includes(models.family())
+        ? { ...options, ...sampling }
+        : options,
       seed,
       ...(stream
         ? { response_format: "pcm", stream_format: "audio" }
         : { response_format: "wav" }),
-      ...sampling,
+      ...(["gigaedge_tts", "qwen3_tts"].includes(models.family())
+        ? {}
+        : sampling),
     }),
     signal: AbortSignal.timeout(600000),
   });
-  if (!r.ok) throw Error("Drama 3 • " + (await r.text()).slice(0, 350));
+  if (!r.ok)
+    throw Error(models.family() + " • " + (await r.text()).slice(0, 350));
   let wav;
   if (stream) {
     const rate = Number(r.headers.get("x-audio-sample-rate") || 44100),
@@ -325,14 +575,54 @@ async function exportAudio(
   } else if (inputs.length === 1) {
     data = await encode(inputs[0].input, format, speed, normalize);
   } else {
-    let rate;
+    const info = await Promise.all(
+      inputs.map(async ({ input }) => {
+        const f = await fs.promises.open(input);
+        try {
+          const b = Buffer.alloc(28);
+          await f.read(b);
+          return b.readUInt32LE(24);
+        } finally {
+          await f.close();
+        }
+      }),
+    );
+    const rate = Math.max(...info);
+    if (rate < 8000 || rate > 192000) throw Error("Invalid sample rate");
     const blocks = [];
+    let total = 0;
     for (const [i, { input, gap }] of inputs.entries()) {
       const part = turnAudio(await fs.promises.readFile(input));
-      rate ??= part.rate;
-      if (rate !== part.rate || rate > 192000)
-        throw Error("Inconsistent sample rate");
-      blocks.push(part.pcm);
+      let pcm = part.pcm;
+      if (rate !== part.rate) {
+        const { stdout } = await run(
+          setup.state.ffmpeg || "ffmpeg",
+          [
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            input,
+            "-ar",
+            String(rate),
+            "-ac",
+            "1",
+            "-f",
+            "s16le",
+            "pipe:1",
+          ],
+          {
+            windowsHide: true,
+            encoding: "buffer",
+            maxBuffer: 256 * 1024 * 1024,
+            timeout: 90000,
+          },
+        );
+        pcm = stdout;
+      }
+      total += pcm.length + gap * 384;
+      if (total > 256 * 1024 * 1024) throw Error("Dialogue too large");
+      blocks.push(pcm);
       if (i < inputs.length - 1 && gap)
         blocks.push(Buffer.alloc(2 * Math.round((rate * gap) / 1000)));
     }
@@ -442,7 +732,9 @@ async function benchmark(s) {
     busy = false;
   }
 }
-const models = manager(root, base, model);
+const previews = previewCache(root);
+const models = manager(root, base, model, previews.warm);
+setInterval(() => models.tick(busy), 5000).unref();
 const setup = installer(root, models);
 const assets = {
   "/performance.js": "public/performance.js",
@@ -450,8 +742,10 @@ const assets = {
   "/favicon.ico": "public/favicon.png",
   "/favicon.png": "public/favicon.png",
   "/favicon.svg": "public/favicon.svg",
+  "/catalog.js": "public/catalog.js",
   "/models.js": "public/models.js",
   "/dialogue.js": "public/dialogue.js",
+  "/voices.js": "public/voices.js",
   "/studio.js": "public/studio.js",
   "/": "public/index.html",
   "/ui.js": "public/ui.js",
@@ -485,13 +779,14 @@ http
         return json({}, 403);
       if (req.method === "GET") {
         if (url === "/api/benchmark") return json({ bench });
+        if (url === "/api/resources") return json(await models.resources());
         if (url === "/api/install") return json(setup.state);
         if (url === "/" && !setup.state.ready) {
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           return res.end(fs.readFileSync("public/install.html"));
         }
-        if (url === "/api/data")
-          return json({ voices: list("voices"), takes: list("takes") });
+        if (url === "/api/catalog") return json(directory.snapshot());
+        if (url === "/api/data") return json(libraryData());
         if (url === "/api/status")
           return json({
             ...(await models.status()),
@@ -501,7 +796,9 @@ http
         const m = url.match(/^\/(voices|takes)\/([a-f0-9-]{36})\.wav$/);
         const p = m
           ? file(m[1], m[2], "wav")
-          : Object.hasOwn(assets, url) && assets[url];
+          : url.startsWith("/previews/")
+            ? await previews.get(url.slice(10)).catch(() => null)
+            : Object.hasOwn(assets, url) && assets[url];
         if (!p || !fs.existsSync(p)) return json({}, 404);
         const size = fs.statSync(p).size,
           range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
@@ -513,6 +810,7 @@ http
             ".html": "text/html; charset=utf-8",
             ".js": "text/javascript",
             ".css": "text/css",
+            ".mp3": "audio/mpeg",
             ".wav": "audio/wav",
             ".woff2": "font/woff2",
             ".png": "image/png",
@@ -538,6 +836,7 @@ http
         chunks.push(chunk);
       }
       const b = JSON.parse(Buffer.concat(chunks));
+      if (url === "/api/catalog") return json(await directory.refresh());
       if (url === "/api/install") return json(setup.action(b));
       if (
         !setup.state.ready &&
@@ -546,20 +845,28 @@ http
         return json({ error: "Setup required" }, 409);
       if (url === "/api/benchmark") {
         const s = await models.status();
-        if (busy || !s.ready || s.external || !models.canRender())
+        if (
+          busy ||
+          !s.ready ||
+          s.family !== "fish_drama3" ||
+          s.external ||
+          !models.canRender()
+        )
           throw Error("Model unavailable");
         busy = true;
         bench = { stage: 1, results: [] };
         void benchmark(s);
         return json({ bench });
       }
-      if (url === "/api/model") return json(await models.action(b, busy));
+      if (url === "/api/model")
+        return json(await models.action(b, busy, stageVoices));
       if (url === "/api/export") {
         await exportAudio(b, res);
         return;
       }
       if (url === "/api/manage") {
-        const v = read("voices", b.id);
+        const v = libraryData().voices.find((v) => v.id === b.id);
+        if (!v) throw Error("Missing voice");
         if (b.remove === true) {
           if (busy) throw Error("Generation in progress");
           fs.unlinkSync(file("voices", b.id, "wav"));
@@ -569,7 +876,38 @@ http
         if (b.name !== undefined) v.name = required(b.name, 80);
         if (typeof b.favorite === "boolean") v.favorite = b.favorite;
         if (Number.isInteger(b.hue) && b.hue >= 0 && b.hue < 360) v.hue = b.hue;
+        if (b.source && origins.includes(b.source) && !v.take)
+          v.source = b.source;
         return json(save("voices", v));
+      }
+      if (url === "/api/clone-preview") {
+        if (busy || !models.canRender() || models.family() === "gigaedge_tts")
+          return json({ error: "Model not ready" }, 409);
+        busy = true;
+        let reference;
+        try {
+          reference = await voice(
+            { name: "Preview", text: b.text, audio: b.audio },
+            true,
+          );
+          const wav = await render(
+            {
+              modelKey: b.modelKey,
+              lines: [{ voice: reference.id, text: required(b.sample, 500) }],
+            },
+            null,
+            false,
+            reference,
+          );
+          res.writeHead(200, {
+            "content-type": "audio/wav",
+            "cache-control": "no-store",
+          });
+          return res.end(wav);
+        } finally {
+          busy = false;
+          if (reference) fs.rmSync(reference.dest, { force: true });
+        }
       }
       if (url === "/api/voice") return json(await voice(b));
       if (url === "/api/render") {

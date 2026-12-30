@@ -22,10 +22,35 @@
 *.m4a
 *.aac
 *.webm
+*.mp4
+*.mov
+*.mkv
+*.aiff
+*.wma
+*.weba
+
+# Only bundled speaker samples listed in previews.json
+/previews/**
+!/previews/gigaedge_tts/
+!/previews/qwen3_tts/
+!/previews/gigaedge_tts/voice_1.mp3
+!/previews/gigaedge_tts/voice_2.mp3
+!/previews/qwen3_tts/aiden.mp3
+!/previews/qwen3_tts/dylan.mp3
+!/previews/qwen3_tts/eric.mp3
+!/previews/qwen3_tts/ono_anna.mp3
+!/previews/qwen3_tts/ryan.mp3
+!/previews/qwen3_tts/serena.mp3
+!/previews/qwen3_tts/sohee.mp3
+!/previews/qwen3_tts/uncle_fu.mp3
+!/previews/qwen3_tts/vivian.mp3
 
 # Dependencies and build artifacts
 node_modules/
 /tests/
+/playwright-report/
+/test-results/
+/.pytest_cache/
 /build/
 /dist/
 /release/
@@ -52,6 +77,8 @@ coverage/
 .env.*
 !.env.example
 .npmrc
+.netrc
+*.p12
 *.local
 *.pem
 *.key
@@ -63,6 +90,9 @@ coverage/
 *.dmp
 *.stackdump
 *.tmp
+*.tmp.*
+*.download
+*.partial.*
 *.bak
 *.swp
 *~

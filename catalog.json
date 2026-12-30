@@ -1,0 +1,105 @@
+[
+  {
+    "id": "Q2_K",
+    "family": "fish_drama3",
+    "quant": "Q2_K",
+    "size": 17053647360,
+    "sha": "5cb86588eff6404f4482830cfd3d69713f27115c02530a29f772535262fb7826",
+    "name": "drama-3-backbone-8bit-experts-Q2_K.gguf",
+    "url": "https://huggingface.co/Jmica/Drama-3-GGUF/resolve/060acc8e5d9e5d16baf647c775dfe1a1438f5f35/drama-3-backbone-8bit-experts-Q2_K.gguf"
+  },
+  {
+    "id": "Q3_K_S",
+    "family": "fish_drama3",
+    "quant": "Q3_K_S",
+    "size": 20325204480,
+    "sha": "c3f86b7e831e05769f21561950d6604d48edda684aa123b7ca763314fc5a6223",
+    "name": "drama-3-backbone-8bit-experts-Q3_K_S.gguf",
+    "url": "https://huggingface.co/Jmica/Drama-3-GGUF/resolve/060acc8e5d9e5d16baf647c775dfe1a1438f5f35/drama-3-backbone-8bit-experts-Q3_K_S.gguf"
+  },
+  {
+    "id": "Q4_K_S",
+    "family": "fish_drama3",
+    "quant": "Q4_K_S",
+    "size": 24603394560,
+    "sha": "4ffc1028e0133497a551c5661a6b709639c4ac0da38b8d421ee51f52ab4b0574",
+    "name": "drama-3-backbone-8bit-experts-Q4_K_S.gguf",
+    "url": "https://huggingface.co/Jmica/Drama-3-GGUF/resolve/060acc8e5d9e5d16baf647c775dfe1a1438f5f35/drama-3-backbone-8bit-experts-Q4_K_S.gguf"
+  },
+  {
+    "id": "gigaedge_tts_f32",
+    "family": "gigaedge_tts",
+    "name": "gigaedge-tts-f32.gguf",
+    "url": "https://huggingface.co/amx-community/GigaEdge-TTS-GGUF/resolve/77a0cda3c61825fd146e2903a2590476188381ff/gigaedge-tts-f32.gguf",
+    "sha": "ff250ee4c1ab6f22404e5d7ad2edf949c991bb1819bca7f1adef4bdf7e911ab1",
+    "size": 306263584,
+    "quant": "F32"
+  },
+  {
+    "id": "gigaedge_tts_f16",
+    "family": "gigaedge_tts",
+    "name": "gigaedge-tts-f16.gguf",
+    "url": "https://huggingface.co/amx-community/GigaEdge-TTS-GGUF/resolve/77a0cda3c61825fd146e2903a2590476188381ff/gigaedge-tts-f16.gguf",
+    "sha": "0017363fcf5738574f1f7e65e96d599868820d344387a235f60c58184181d770",
+    "size": 207949472,
+    "quant": "F16"
+  },
+  {
+    "id": "fish_audio_s2_pro_q8_0",
+    "family": "fish_audio",
+    "name": "fish-audio-s2-pro-q8_0.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-q8_0.gguf",
+    "sha": "4f051347079cfb61f9ef2996f67057229e486fefce31374721b5690940dfc34a",
+    "size": 6317915552,
+    "quant": "Q8_0"
+  },
+  {
+    "id": "fish_audio_s2_pro_bf16",
+    "family": "fish_audio",
+    "name": "fish-audio-s2-pro-bf16.gguf",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-bf16.gguf",
+    "sha": "b938ecf9968fc0a432c04d2b05cc6f729663017d1b1c0a079c90e3c504750447",
+    "size": 10229282400,
+    "quant": "BF16"
+  },
+  {
+    "id": "qwen3-tts-12hz-0.6b-base-q8_0",
+    "family": "qwen3_tts",
+    "variant": "0.6B-Base",
+    "quant": "Q8_0",
+    "name": "qwen3-tts-12hz-0.6b-base-q8_0.gguf",
+    "size": 1991217728,
+    "sha": "c7d0e6c9485a25ae1f6a4c0796f0023230a0051c44cbd2bd05d73770f2cce637",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Qwen3-TTS-12Hz-0.6B-Base-GGUF/qwen3-tts-12hz-0.6b-base-q8_0.gguf"
+  },
+  {
+    "id": "qwen3-tts-12hz-1.7b-base-q8_0_v2",
+    "family": "qwen3_tts",
+    "variant": "1.7B-Base",
+    "quant": "Q8_0",
+    "name": "qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf",
+    "size": 2695186240,
+    "sha": "92641a8022d521efd79a5db45e952589b3f2b781680f9abfcf26f075d37b86c6",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Qwen3-TTS-12Hz-1.7B-Base-GGUF/qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf"
+  },
+  {
+    "id": "qwen3-tts-12hz-1.7b-customvoice-q8_0",
+    "family": "qwen3_tts",
+    "variant": "1.7B-CustomVoice",
+    "quant": "Q8_0",
+    "name": "qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf",
+    "size": 2817055200,
+    "sha": "c8ac3f94b6e73f137c0e7ecc9270bc8faec7a476ff799b87e48844d1d0987ac3",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf"
+  },
+  {
+    "id": "qwen3-tts-12hz-1.7b-voicedesign-q8_0",
+    "family": "qwen3_tts",
+    "variant": "1.7B-VoiceDesign",
+    "quant": "Q8_0",
+    "name": "qwen3-tts-12hz-1.7b-voicedesign-q8_0.gguf",
+    "size": 2817000064,
+    "sha": "b86e03d1d2077bbaed157ab7a7fc646c3e309e69afa52c5e1c86b622b4715057",
+    "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF/qwen3-tts-12hz-1.7b-voicedesign-q8_0.gguf"
+  }
+]

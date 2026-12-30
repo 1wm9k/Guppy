@@ -103,6 +103,15 @@ async function performanceSettings() {
       p = s.tuning;
     if (!p || !el.isConnected) return;
     el.innerHTML = "<h2>" + tr("Производительность", "Performance") + "</h2>";
+    if (!s.external && s.family !== "fish_drama3") {
+      el.innerHTML += `<label>${tr("Потоки CPU", "CPU threads")}<input type="number" id="cpuCount" min="1" max="128" value="${p.threads}"></label><button class="primary" id="cpuSave">${tr("Применить и перезагрузить", "Apply and reload")}</button>`;
+      $("#cpuSave").onclick = () =>
+        changeModel("tune", {
+          id: s.active,
+          tuning: { ...p, threads: +$("#cpuCount").value },
+        });
+      return;
+    }
     if (s.external) {
       el.append(
         tr(
@@ -249,7 +258,7 @@ async function performanceSettings() {
           typeof p[k] === "boolean" ? field(k).checked : +field(k).value;
       apply.disabled = true;
       try {
-        await api("model", { action: "tune", tuning });
+        await api("model", { action: "tune", id: s.active, tuning });
         prefs.live = field("live").checked;
         savePrefs();
         msg.textContent = tr("Сохранено", "Saved");

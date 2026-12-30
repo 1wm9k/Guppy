@@ -1,7 +1,12 @@
 const selectedLines = new Set();
 const lineTake = (l) => takes.find((t) => t.id === l.chosen);
 const outdated = (l, t) =>
-  t && (t.lines[0].text !== l.text.trim() || t.lines[0].voice !== l.voice);
+  t &&
+  (speechText(t.lines[0].text).trim() !== speechText(l.text).trim() ||
+    t.lines[0].voice !== assigned(l) ||
+    (t.lines[0].instruct || "") !== instruction(l).trim() ||
+    (t.family || "fish_drama3") !== family() ||
+    (t.modelKey && t.modelKey !== modelInfo?.active));
 const gapOf = (l) => l.gap ?? 300;
 function editCheck(i) {
   return `<input type="checkbox" class="pickLine" aria-label="${tr("Выбрать реплику", "Select line")} ${i + 1}" ${selectedLines.has(lines[i]) ? "checked" : ""} onchange="selectLine(${i},this.checked)">`;
@@ -15,7 +20,7 @@ function selectLine(i, on) {
 function editSummary() {
   const target = $("#editSummary");
   if (!target) return;
-  const group = lines.filter((l) => l.text.trim() || l.chosen);
+  const group = lines.filter((l) => speechText(l.text).trim() || l.chosen);
   const done = group.filter((l) => {
     const t = lineTake(l);
     return t && !outdated(l, t);
@@ -152,7 +157,7 @@ function stopMix() {
   }
 }
 async function mixDialogue(download = false) {
-  const group = lines.filter((l) => l.text.trim() || l.chosen);
+  const group = lines.filter((l) => speechText(l.text).trim() || l.chosen);
   if (!group.length || group.some((l) => !lineTake(l)))
     return notify(tr("Сначала озвучьте все реплики", "Render all lines first"));
   const parts = group.map((l) => ({ id: l.chosen, gap: gapOf(l) }));

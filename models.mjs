@@ -1,3 +1,6 @@
+import os from "node:os";
+import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { defaults, validate, detect, launch } from "./performance.mjs";
 import net from "node:net";
 import fs from "node:fs";
@@ -42,112 +45,194 @@ async function browse(folder) {
     )
   ).stdout.trim();
 }
-function check(file) {
-  if (!file.toLowerCase().endsWith(".gguf") || !fs.statSync(file).isFile())
+export const families = {
+  fish_drama3: "Drama 3",
+  fish_audio: "S2 Pro",
+  qwen3_tts: "Qwen3-TTS",
+  gigaedge_tts: "GigaEdge TTS",
+};
+
+// Read only bounded GGUF metadata. Never scan tensor data for family names.
+export function identify(file) {
+  const stat = fs.statSync(file);
+  if (!stat.isFile() || !file.toLowerCase().endsWith(".gguf"))
     throw Error("Expected .gguf");
-  const buf = Buffer.alloc(4096),
-    fd = fs.openSync(file, "r");
+  const fd = fs.openSync(file, "r");
   try {
-    fs.readSync(fd, buf);
+    const b = Buffer.alloc(Math.min(stat.size, 1024 * 1024));
+    fs.readSync(fd, b);
+    if (
+      b.toString("ascii", 0, 4) !== "GGUF" ||
+      ![2, 3].includes(b.readUInt32LE(4)) ||
+      !b.readBigUInt64LE(8)
+    )
+      throw Error("Invalid GGUF");
+    let pos = 24,
+      arch,
+      family;
+    function string() {
+      const n = Number(b.readBigUInt64LE(pos));
+      pos += 8;
+      if (n > b.length - pos) throw Error("Unsupported metadata");
+      pos += n;
+      return b.toString("utf8", pos - n, pos);
+    }
+    for (let i = 0; i < Math.min(512, Number(b.readBigUInt64LE(16))); i++) {
+      const k = string(),
+        type = b.readUInt32LE(pos);
+      pos += 4;
+      if (type === 8) {
+        const value = string();
+        if (k === "general.architecture") arch = value;
+        if (k === "audiocpp.model_spec.family") family = value;
+      } else {
+        const width = [1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8][type];
+        if (!width) break;
+        pos += width;
+      }
+      if (arch && family) break;
+    }
+    if (arch !== "audiocpp" || !Object.hasOwn(families, family))
+      throw Error("Expected audio.cpp GGUF · Drama 3 / S2 Pro / GigaEdge");
+    const item = catalog.find((c) => c.name === path.basename(file));
+    if (item && (item.size !== stat.size || item.family !== family))
+      throw Error("Incomplete GGUF");
+    let variant;
+    if (family === "qwen3_tts") {
+      const config = b.toString("latin1");
+      const size = config.match(/"tts_model_size"\s*:\s*"(0b6|1b7)"/)?.[1];
+      const type = config.match(
+        /"tts_model_type"\s*:\s*"(base|custom_voice|voice_design)"/,
+      )?.[1];
+      const label = {
+        base: "Base",
+        custom_voice: "CustomVoice",
+        voice_design: "VoiceDesign",
+      }[type];
+      if (size && label && (size === "1b7" || type === "base"))
+        variant = (size === "0b6" ? "0.6B-" : "1.7B-") + label;
+      if (!variant || (item && item.variant !== variant))
+        throw Error("Unsupported Qwen3-TTS variant");
+    }
+    return {
+      variant,
+      file,
+      family,
+      size: stat.size,
+      name: path.basename(file),
+      quant: item?.quant || "",
+      catalogId: item?.id,
+      id: createHash("sha256")
+        .update(win ? file.toLowerCase() : file)
+        .digest("hex")
+        .slice(0, 20),
+    };
   } finally {
     fs.closeSync(fd);
   }
-  if (
-    buf.toString("ascii", 0, 4) !== "GGUF" ||
-    !buf.includes("audiocpp") ||
-    !buf.includes("fish_drama3")
-  )
-    throw Error("Expected Drama 3 GGUF for audio.cpp");
-  const known = catalog.find((i) => i.name === path.basename(file));
-  if (known && known.size !== fs.statSync(file).size)
-    throw Error("Incomplete GGUF");
 }
-export function manager(root, base, model) {
-  const config = path.join(root, "model.json");
-  const external = !!process.env.DRAMA_URL;
+
+export function manager(root, base, model, warm = () => {}) {
+  const config = path.join(root, "model.json"),
+    external = !!process.env.DRAMA_URL;
   const state = {
     phase: "select",
     dir: path.resolve("models"),
     file: "",
     external,
     catalog,
+    families,
+    items: [],
+    family: "fish_drama3",
     tuning: { ...defaults },
+    auto: true,
+    idle: 0,
+    backend: "auto",
   };
   let child,
     job,
-    changing = false;
+    changing = false,
+    managed = false,
+    signature = "",
+    lastUsed = Date.now(),
+    memory,
+    probeTime = 0;
+  const current = () => state.items.find((i) => i.file === state.file);
   function save() {
+    const { file, dir, pending, tuning, items, auto, idle, backend } = state;
     fs.writeFileSync(
       config + ".tmp",
       JSON.stringify({
-        file: state.file,
-        dir: state.dir,
-        pending: state.pending,
-        tuning: state.tuning,
+        version: 3,
+        file,
+        dir,
+        pending,
+        tuning,
+        items,
+        auto,
+        idle,
+        backend,
       }),
     );
     fs.renameSync(config + ".tmp", config);
+  }
+  function add(file, owned = false) {
+    const meta = identify(fs.realpathSync(file));
+    let item = state.items.find((i) => i.id === meta.id);
+    if (!item) {
+      item = { ...meta, owned, tuning: { ...defaults } };
+      state.items.push(item);
+    } else Object.assign(item, meta);
+    warm(item);
+    return item;
+  }
+  function select(item) {
+    state.file = item?.file || "";
+    state.family = item?.family || "fish_drama3";
+    state.tuning = item?.tuning || { ...defaults };
+    state.layers = null;
   }
   function fail(e) {
     state.phase = "error";
     state.error = e.message;
   }
-  async function probe() {
-    const r = await fetch(base + "/v1/models", {
-      signal: AbortSignal.timeout(2500),
+  async function call(url, body, timeout = 4000) {
+    const r = await fetch(base + url, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeout),
     });
-    return (await r.json()).data.some(
-      (m) => m.id === model && m.loaded !== false,
-    );
+    const data = await r.json();
+    if (!r.ok) throw Error(data.error?.message || "audio.cpp " + r.status);
+    return data;
   }
-  async function start(file) {
-    file = path.resolve(file);
-    check(file);
-    const bin = path.resolve(process.env.DRAMA_BIN || "runtime/audio/" + exe);
-    if (!fs.existsSync(bin)) throw Error("Missing audio.cpp: " + bin);
-    state.phase = "loading";
-    state.error = "";
-    if (child) {
-      const old = child;
-      child = null;
+  async function stop() {
+    const p = child;
+    child = null;
+    signature = "";
+    managed = false;
+    if (p && p.exitCode == null)
       await new Promise((resolve) => {
-        old.once("exit", resolve);
-        old.kill();
+        p.once("exit", resolve);
+        p.kill();
       });
-    }
+  }
+  async function spawnEngine(args) {
+    const bin = path.resolve(process.env.DRAMA_BIN || "runtime/audio/" + exe),
+      cwd = path.dirname(bin);
+    if (!fs.existsSync(bin)) throw Error("Missing audio.cpp: " + bin);
+    const port = Number(new URL(base).port);
     await new Promise((resolve, reject) => {
-      const socket = net.createServer();
-      socket.once("error", () => reject(Error("Port 8893 is in use")));
-      socket.listen(8893, "127.0.0.1", () => socket.close(resolve));
+      const s = net.createServer();
+      s.once("error", () => reject(Error("Port " + port + " is in use")));
+      s.listen(port, "127.0.0.1", () => s.close(resolve));
     });
-    state.gpu = await detect();
-    const profile = launch(state.tuning, state.gpu, file);
-    state.layers = profile.layers;
-    state.file = file;
-    state.pending = null;
-    state.error = "";
-    state.phase = "loading";
-    save();
-    const log = fs.openSync(path.join(root, "audio.log"), "w");
-    const cwd = path.dirname(bin);
+    const log = fs.openSync(path.join(root, "audio.log"), "a");
     try {
-      const p = spawn(
+      const p = (child = spawn(
         bin,
-        [
-          "--host",
-          "127.0.0.1",
-          "--port",
-          "8893",
-          "--model",
-          file,
-          "--model-id",
-          model,
-          "--task",
-          "tts",
-          "--family",
-          "fish_drama3",
-          ...profile.args,
-        ],
+        ["--host", "127.0.0.1", "--port", String(port), ...args],
         {
           cwd,
           windowsHide: true,
@@ -157,23 +242,143 @@ export function manager(root, base, model) {
             LD_LIBRARY_PATH: cwd + ":" + (process.env.LD_LIBRARY_PATH || ""),
           },
         },
-      );
-      child = p;
-      function stopped(e) {
+      ));
+      const gone = () => {
         if (child === p) {
           child = null;
-          fail(e);
+          fail(Error("audio.cpp stopped · " + path.join(root, "audio.log")));
         }
+      };
+      p.once("exit", gone);
+      p.once("error", gone);
+      for (let i = 0; i < 1200 && child === p; i++) {
+        const h = await call("/health", null, 1200).catch(() => null);
+        if (h) return h;
+        await delay(250);
       }
-      p.once("error", stopped);
-      p.once("exit", (code) =>
-        stopped(
-          Error("audio.cpp (" + code + ") — " + path.join(root, "audio.log")),
-        ),
-      );
+      throw Error("audio.cpp startup failed · audio.log");
     } finally {
       fs.closeSync(log);
     }
+  }
+  const engineId = () => (external ? model : "guppy-" + current()?.id);
+  async function unload() {
+    if (child && current()) {
+      if (managed)
+        await call("/v1/models/unload", { id: engineId() }, 120000).catch(
+          async () => stop(),
+        );
+      else await stop();
+    }
+    state.phase = current() ? "idle" : "select";
+    state.error = "";
+  }
+  async function start(item) {
+    if (!item) throw Error("Choose a model");
+    const detected = identify(item.file);
+    if (detected.family !== item.family || detected.variant !== item.variant)
+      throw Error("Model changed");
+    state.phase = "loading";
+    state.error = "";
+    const old = current();
+    if (child && old) await unload();
+    state.phase = "loading";
+    select(item);
+    save();
+    const t = item.tuning,
+      g = await detect();
+    if (state.backend !== "auto") g.backend = state.backend;
+    state.gpu = g;
+    const drama = item.family === "fish_drama3";
+    const profile = drama ? launch(t, g, item.file) : null;
+    state.layers = profile?.layers;
+    const opts = {};
+    profile?.args.forEach((v, i, a) => {
+      if (a[i - 1] === "--session-option") {
+        const [k, val] = v.split("=");
+        opts[k] = val;
+      }
+    });
+    const mode = drama && t.stream ? "streaming" : "offline";
+    const common = ["--backend", g.backend, "--threads", String(t.threads)];
+    const sig = JSON.stringify(common);
+    if (!child || signature !== sig || !managed) {
+      await stop();
+      const h = await spawnEngine([
+        ...common,
+        "--ui",
+        "--ui-management",
+        "--models-root",
+        state.dir,
+        "--max-loaded-models",
+        "1",
+      ]).catch(() => null);
+      managed = !!h?.ui_management;
+      if (!managed) {
+        await stop();
+        await spawnEngine([
+          ...common,
+          "--model",
+          item.file,
+          "--model-id",
+          engineId(),
+          "--family",
+          item.family,
+          "--task",
+          "tts",
+          "--mode",
+          mode,
+          ...Object.entries(opts).flatMap(([k, v]) => [
+            "--session-option",
+            k + "=" + v,
+          ]),
+        ]);
+      }
+      signature = sig;
+    }
+    if (managed)
+      await call(
+        "/v1/models/load",
+        {
+          id: engineId(),
+          family: item.family,
+          task: "tts",
+          path: item.file,
+          mode,
+          session_options: opts,
+        },
+        600000,
+      );
+    const entry = (await call("/v1/models?include_params=true")).data.find(
+      (m) => m.id === engineId() && m.loaded,
+    );
+    if (!entry) throw Error("Model not ready");
+    state.params = entry.params?.map((x) => x.name);
+    item.lastUsed = Date.now();
+    lastUsed = Date.now();
+    state.phase = "ready";
+    state.error = "";
+    save();
+  }
+  function transition(fn, markFailure = true) {
+    changing = true;
+    return Promise.resolve()
+      .then(fn)
+      .catch((e) => {
+        if (markFailure) fail(e);
+        throw e;
+      })
+      .finally(() => (changing = false));
+  }
+  function load(item) {
+    state.phase = "loading";
+    state.error = "";
+    state.target = item.id;
+    transition(() => start(item))
+      .catch(() => {})
+      .finally(() => {
+        delete state.target;
+      });
   }
   async function init() {
     if (external) {
@@ -181,40 +386,79 @@ export function manager(root, base, model) {
       return;
     }
     try {
+      let saved = {};
       if (fs.existsSync(config)) {
-        const saved = JSON.parse(fs.readFileSync(config));
-        if (saved.tuning)
-          state.tuning = validate({ ...defaults, ...saved.tuning });
-        state.file = saved.file;
-        state.dir = saved.dir;
+        saved = JSON.parse(fs.readFileSync(config));
+        if (!saved.version && !fs.existsSync(config + ".v1.bak"))
+          fs.copyFileSync(config, config + ".v1.bak");
+        state.dir = saved.dir || state.dir;
+        state.items = saved.items || [];
+        state.items.forEach(warm);
         state.pending = saved.pending;
+        state.auto = saved.auto ?? true;
+        state.idle = saved.idle || 0;
+        state.backend = saved.backend || "auto";
       }
-      if (state.pending) {
-        state.phase = "paused";
-        return;
+      if (saved.file) {
+        const item =
+          state.items.find((i) => i.file === saved.file) || add(saved.file);
+        item.tuning = validate({ ...defaults, ...saved.tuning });
+        select(item);
       }
-      if (state.file) await start(state.file);
+      // Discover existing Qwen weights once on upgrade. Respect subsequent "Forget" actions.
+      if (!saved.version || saved.version < 3)
+        for (const c of catalog) {
+          if (saved.version && c.family !== "qwen3_tts") continue;
+          const file = path.join(state.dir, c.name);
+          if (fs.existsSync(file))
+            try {
+              add(file);
+            } catch {}
+        }
+      save();
+      if (state.pending) state.phase = "paused";
+      else if (current() && state.auto) load(current());
+      else if (current()) state.phase = "idle";
     } catch (e) {
       fail(e);
     }
   }
   async function status() {
-    const p = child;
-    if (external || (p && !changing)) {
-      const ok = await probe().catch(() => false);
-      if (external || p === child)
-        state.phase = ok ? "ready" : external ? "external" : "loading";
-    }
-    return { ...state, ready: state.phase === "ready" };
+    if (external)
+      state.phase = await call("/v1/models")
+        .then((r) =>
+          r.data.some((m) => m.id === model && m.loaded !== false)
+            ? "ready"
+            : "external",
+        )
+        .catch(() => "external");
+    return {
+      ...state,
+      active: current()?.id,
+      managed,
+      ready: state.phase === "ready",
+      changing,
+    };
   }
-  async function action(b, busy) {
+  async function resources() {
+    if (!memory || Date.now() - probeTime > 2500) {
+      probeTime = Date.now();
+      memory = detect().then((g) => ({
+        gpu: g,
+        total: os.totalmem(),
+        free: os.freemem(),
+      }));
+    }
+    return memory;
+  }
+  async function action(b, busy, stageVoices) {
     if (external) throw Error("DRAMA_URL");
     if (b.action === "browse") {
       try {
         return { path: await browse(b.folder) };
       } catch (e) {
         if (e.code === 1) return {};
-        throw Error("Enter path manually / Укажите путь вручную");
+        throw Error("Enter path manually");
       }
     }
     if (b.action === "pause") {
@@ -222,52 +466,188 @@ export function manager(root, base, model) {
       return {};
     }
     if (changing || busy || job) throw Error("Busy");
-    changing = true;
-    try {
-      if (b.action === "tune") {
-        const next = validate(b.tuning);
-        if (state.pending) throw Error("Download pending");
-        state.tuning = next;
-        if (state.file)
-          try {
-            await start(state.file);
-          } catch (e) {
-            fail(e);
-            throw e;
-          }
-        else save();
-        return {};
-      }
-      if (b.action === "use" && b.path) return (await start(b.path)) || {};
-      if (b.action !== "download") throw Error("Choose a model");
-      const item = catalog.find((i) => i.id === b.id);
-      if (!item || !b.path || !path.isAbsolute(b.path))
-        throw Error("Choose folder");
-      const dir = path.resolve(b.path);
-      fs.mkdirSync(dir, { recursive: true });
+    const item = state.items.find((i) => i.id === b.id);
+    if (
+      state.pending &&
+      ["load", "use", "tune", "download"].includes(b.action) &&
+      !(
+        b.action === "download" &&
+        state.pending === b.id &&
+        state.dir === path.resolve(b.path)
+      )
+    )
+      throw Error("Resume or cancel the pending download");
+    if (b.action === "cancel") {
+      state.pending = null;
+      state.error = "";
+      await transition(unload);
+      save();
+      return {};
+    }
+    if (b.action === "settings") {
+      if (state.pending && state.dir !== b.dir) throw Error("Download pending");
+      if (
+        ![0, 5, 15, 30, 60].includes(b.idle) ||
+        !["auto", "cpu", "cuda", "vulkan"].includes(b.backend) ||
+        !path.isAbsolute(b.dir)
+      )
+        throw Error("Invalid settings");
+      const restart = state.backend !== b.backend && state.phase === "ready";
       Object.assign(state, {
-        dir,
-        pending: item.id,
-        bytes: 0,
-        rate: 0,
-        phase: "download",
-        error: "",
+        auto: !!b.auto,
+        idle: b.idle,
+        backend: b.backend,
+        dir: path.resolve(b.dir),
       });
       save();
-      job = new AbortController();
-      download(item, dir, state, job.signal)
-        .then((file) => start(file))
-        .catch((e) => {
-          if (job.signal.aborted) state.phase = "paused";
-          else fail(e);
-        })
-        .finally(() => {
-          job = null;
-        });
+      if (restart) load(current());
       return {};
-    } finally {
-      changing = false;
     }
+    if (b.action === "unload") {
+      await transition(unload);
+      return {};
+    }
+    if (b.action === "load" && item) {
+      if (item === current() && state.phase === "ready") return {};
+      load(item);
+      return {};
+    }
+    if (b.action === "use" && b.path) {
+      const added = add(path.resolve(b.path));
+      save();
+      load(added);
+      return {};
+    }
+    if (b.action === "tune") {
+      if (b.id && b.id !== current()?.id) throw Error("Model changed");
+      const next = validate(b.tuning);
+      if (!current()) throw Error("Choose a model");
+      state.tuning = current().tuning = next;
+      save();
+      load(current());
+      return {};
+    }
+    if (b.action === "folder" && item) {
+      const folder = path.dirname(item.file);
+      if (!fs.existsSync(folder)) throw Error("Missing folder");
+      const cmd = win
+        ? "explorer.exe"
+        : process.platform === "darwin"
+          ? "open"
+          : "xdg-open";
+      await run(cmd, [folder], { windowsHide: true, timeout: 6000 }).catch(
+        (e) => {
+          if (!win || e.code !== 1) throw e;
+        },
+      );
+      return {};
+    }
+    if ((b.action === "forget" || b.action === "delete") && item) {
+      if (state.pending) throw Error("Resume or cancel the pending download");
+      const erase = b.action === "delete";
+      const checkFile = () => {
+        if (
+          b.confirm !== item.name ||
+          (!item.owned && b.confirmPath !== item.file) ||
+          path.basename(item.file) !== item.name ||
+          !fs.lstatSync(item.file).isFile() ||
+          fs.realpathSync(item.file) !== item.file
+        )
+          throw Error("Protected file");
+        const meta = identify(item.file);
+        if (
+          meta.size !== item.size ||
+          meta.family !== item.family ||
+          meta.variant !== item.variant ||
+          meta.id !== item.id
+        )
+          throw Error("Model changed");
+      };
+      if (erase) checkFile();
+      return transition(async () => {
+        const active = current() === item;
+        if (active) await unload();
+        if (erase) checkFile();
+        const staged = stageVoices?.(item, b.voiceIds);
+        const previous = state.items;
+        try {
+          state.items = previous.filter((i) => i !== item);
+          if (active) {
+            select(null);
+            state.phase = "select";
+            state.params = [];
+          }
+          save();
+          if (erase) fs.unlinkSync(item.file);
+        } catch (e) {
+          state.items = previous;
+          if (active) {
+            select(item);
+            state.phase = "idle";
+          }
+          staged?.rollback();
+          save();
+          throw e;
+        }
+        return { removedVoices: staged?.commit() || [], removedModel: item.id };
+      }, false);
+    }
+    if (b.action === "verify" && item && item.catalogId) {
+      const c = catalog.find((c) => c.id === item.catalogId);
+      if (!c || !fs.existsSync(item.file)) throw Error("Missing file");
+      const hash = createHash("sha256");
+      changing = true;
+      try {
+        for await (const chunk of fs.createReadStream(item.file))
+          hash.update(chunk);
+        if (hash.digest("hex") !== c.sha) throw Error("SHA-256 mismatch");
+        return { verified: true };
+      } finally {
+        changing = false;
+      }
+    }
+    if (b.action !== "download") throw Error("Choose a model");
+    const c = catalog.find((i) => i.id === b.id);
+    if (!c || !path.isAbsolute(b.path)) throw Error("Choose folder");
+    const dir = path.resolve(b.path);
+    fs.mkdirSync(dir, { recursive: true });
+    const owned = !fs.existsSync(path.join(dir, c.name));
+    Object.assign(state, {
+      dir,
+      pending: c.id,
+      bytes: 0,
+      rate: 0,
+      phase: "download",
+      error: "",
+    });
+    save();
+    job = new AbortController();
+    download(c, dir, state, job.signal)
+      .then((file) => {
+        const added = add(file, owned);
+        state.pending = null;
+        save();
+        load(added);
+      })
+      .catch((e) => {
+        if (job.signal.aborted) state.phase = "paused";
+        else fail(e);
+      })
+      .finally(() => (job = null));
+    return {};
+  }
+  function tick(busy) {
+    if (busy) lastUsed = Date.now();
+    if (
+      !external &&
+      !busy &&
+      !changing &&
+      !job &&
+      state.phase === "ready" &&
+      state.idle &&
+      Date.now() - lastUsed > state.idle * 60000
+    )
+      transition(unload).catch(() => {});
   }
   process.on("exit", () => child?.kill());
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
@@ -275,8 +655,16 @@ export function manager(root, base, model) {
   return {
     init,
     status,
+    resources,
     action,
-    streaming: () => !external && state.tuning.stream,
+    tick,
+    engineId,
+    active: () => current()?.id,
+    variant: () => current()?.variant,
+    quant: () => current()?.quant,
+    family: () => state.family,
+    streaming: () =>
+      !external && state.family === "fish_drama3" && state.tuning.stream,
     canRender: () => !changing && !job && (external || state.phase === "ready"),
   };
 }

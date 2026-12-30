@@ -1,3 +1,56 @@
+let modelInfo;
+const family = () => modelInfo?.family || "fish_drama3",
+  isGiga = () => family() === "gigaedge_tts";
+const isQwen = () => family() === "qwen3_tts";
+const usesCues = () => ["fish_drama3", "fish_audio"].includes(family());
+const qwenKind = () =>
+  isQwen()
+    ? modelInfo.items
+        .find((i) => i.id === modelInfo.active)
+        ?.variant?.split("-")[1]
+    : "";
+const qwenSpeakers = {
+  vivian: "Vivian",
+  serena: "Serena",
+  uncle_fu: "Uncle Fu",
+  dylan: "Dylan",
+  eric: "Eric",
+  ryan: "Ryan",
+  aiden: "Aiden",
+  ono_anna: "Ono Anna",
+  sohee: "Sohee",
+};
+const qwenLanguages = [
+  "zh",
+  "en",
+  "ja",
+  "ko",
+  "de",
+  "fr",
+  "ru",
+  "pt",
+  "es",
+  "it",
+];
+const usesReference = () => usesCues() || qwenKind() === "Base";
+const instruction = (l) =>
+  qwenKind() === "VoiceDesign"
+    ? l.qDesign || ""
+    : qwenKind() === "CustomVoice"
+      ? l.qStyle || ""
+      : "";
+const builtIn = (id) =>
+  id === "voice_2"
+    ? tr("Голос 2 · Мужской", "Voice 2 · Male")
+    : tr("Голос 1 · Женский", "Voice 1 · Female");
+const assigned = (l) =>
+  isGiga()
+    ? l.builtin || "voice_1"
+    : qwenKind() === "CustomVoice"
+      ? l.qSpeaker || "vivian"
+      : qwenKind() === "VoiceDesign"
+        ? ""
+        : l.voice;
 const prefs = {
   autoplay: false,
   count: 1,
@@ -153,7 +206,9 @@ function shortcuts(e) {
     generate: $("#go") && generate,
     line: $("#turns") && addLine,
     search: $("#search") && openSearch,
-    params: $("#controls") && (() => $("#controls").click()),
+    params:
+      $("#controls") &&
+      (() => (page === "speech" ? sideView("params") : $("#controls").click())),
     playback: audio && (() => (audio.paused ? audio.play() : audio.pause())),
   }[action];
   if (fn) {
@@ -225,6 +280,10 @@ function extraSettings() {
   };
 }
 function presets(panel, refresh) {
+  const savedPresets =
+    family() === "fish_drama3"
+      ? prefs.presets
+      : ((prefs.modelPresets ??= {})[family()] ??= []);
   panel.insertAdjacentHTML(
     "afterbegin",
     `<div class="presetBar row">
@@ -234,7 +293,7 @@ function presets(panel, refresh) {
  <span class="grow"></span><label>${tr("Дубли", "Takes")}<select title="${tr("При заданном Seed каждый следующий дубль прибавляет 1", "A fixed seed increments by one per take")}" id="takeCount">${Array.from({ length: 8 }, (_, i) => "<option>" + (i + 1) + "</option>").join("")}</select></label></div>`,
   );
   let updateMode;
-  if (!panel.closest(".designer")) {
+  if (usesCues() && !panel.closest(".designer")) {
     $(".presetBar").insertAdjacentHTML(
       "beforeend",
       `<div class="dialogMode" role="group" aria-label="${tr("Режим диалога", "Dialogue mode")}" aria-describedby="modeHint">
@@ -270,7 +329,7 @@ function presets(panel, refresh) {
       '<option value="">' +
       tr("Выбрать пресет", "Choose preset") +
       "</option>" +
-      prefs.presets
+      savedPresets
         .map((p, i) => '<option value="' + i + '">' + esc(p.name) + "</option>")
         .join("");
     sync();
@@ -283,14 +342,14 @@ function presets(panel, refresh) {
       p.seed === String(seed) &&
       Object.keys(defaults).every((k) => p.sampling[k] === sampling[k]);
     const index =
-      list.value !== "" && matches(prefs.presets[list.value])
+      list.value !== "" && matches(savedPresets[list.value])
         ? Number(list.value)
-        : prefs.presets.findIndex(matches);
+        : savedPresets.findIndex(matches);
     list.value = index < 0 ? "" : String(index);
     $("#deletePreset").disabled = index < 0;
   }
   list.onchange = () => {
-    const preset = prefs.presets[list.value];
+    const preset = savedPresets[list.value];
     if (!preset) return sync();
     sampling = { ...preset.sampling };
     seed = preset.seed;
@@ -300,23 +359,39 @@ function presets(panel, refresh) {
     savePrefs();
     goState();
     $("#seed").value = seed;
-    for (const key of Object.keys(defaults))
-      $("#" + key).value = $("#" + key + "Range").value = sampling[key];
+    for (const key of Object.keys(defaults)) {
+      if (key === "language")
+        $("#qLanguage").value = sampling.language || "auto";
+      else $("#" + key).value = $("#" + key + "Range").value = sampling[key];
+    }
     persist();
     refresh();
   };
   $("#savePreset").onclick = () => {
-    if (!$("#seed").validity.valid) return $("#seed").reportValidity();
+    if (!$("#seed").validity.valid) {
+      $("#seed").focus();
+      return notify(
+        tr("Seed от 0 до 2147483647", "Seed must be between 0 and 2147483647"),
+      );
+    }
     modal(
       tr("Сохранить пресет", "Save preset"),
       `<form><input id="presetName" required maxlength="60" placeholder="${tr("Название", "Name")}"><small>${tr("Сохраняются параметры генерации, Seed, число дублей и режим диалога. Пустой Seed оставляет выбор случайным.", "Includes sampling settings, seed, take count and dialogue mode. Leave the seed empty to randomize.")}</small><button class="primary">${tr("Сохранить", "Save")}</button></form>`,
     );
-    $("dialog form").onsubmit = (e) => {
+    $("dialog form").onsubmit = async (e) => {
       e.preventDefault();
       const name = $("#presetName").value.trim();
       if (!name) return;
-      const i = prefs.presets.findIndex((p) => normal(p.name) === normal(name));
-      if (i >= 0 && !confirm(tr("Заменить пресет?", "Replace preset?"))) return;
+      const i = savedPresets.findIndex((p) => normal(p.name) === normal(name));
+      if (
+        i >= 0 &&
+        !(await ask(
+          tr("Заменить пресет?", "Replace preset?"),
+          tr("Заменить", "Replace"),
+          false,
+        ))
+      )
+        return;
       const item = {
         name,
         sampling: { ...sampling },
@@ -324,16 +399,19 @@ function presets(panel, refresh) {
         count: prefs.count,
         singlePass: !!prefs.singlePass,
       };
-      if (i >= 0) prefs.presets.splice(i, 1);
-      prefs.presets.unshift(item);
+      if (i >= 0) savedPresets.splice(i, 1);
+      savedPresets.unshift(item);
       savePrefs();
       draw();
       dlg.close();
     };
   };
-  $("#deletePreset").onclick = () => {
-    if (list.value !== "" && confirm(tr("Удалить пресет?", "Delete preset?"))) {
-      prefs.presets.splice(Number(list.value), 1);
+  $("#deletePreset").onclick = async () => {
+    if (
+      list.value !== "" &&
+      (await ask(tr("Удалить пресет?", "Delete preset?")))
+    ) {
+      savedPresets.splice(Number(list.value), 1);
       savePrefs();
       draw();
     }
@@ -360,8 +438,8 @@ function customCue(index = -1) {
  <div class="row"><button class="primary" value="save">${tr("Сохранить", "Save")}</button><button value="insert">${tr("Вставить один раз", "Insert once")}</button>${saved ? '<button type="button" id="removeCue">' + icon("trash-2") + "</button>" : ""}</div></form>`,
   );
   if (saved)
-    $("#removeCue").onclick = () => {
-      if (!confirm(tr("Удалить тег?", "Delete cue?"))) return;
+    $("#removeCue").onclick = async () => {
+      if (!(await ask(tr("Удалить тег?", "Delete cue?")))) return;
       prefs.custom.splice(index, 1);
       prefs.stars = prefs.stars.filter((s) => s !== saved[1]);
       savePrefs();
@@ -518,11 +596,29 @@ function queueMenu() {
   );
 }
 function runBatch(chosen, designMode, retry, tracks) {
+  if (modelInfo?.target && modelInfo.target !== modelInfo.active)
+    return notify(tr("Идёт смена модели", "Switching model"));
+  if (!modelInfo?.active && !modelInfo?.external) return openModels();
   if (modelInfo?.benchmarking)
     return notify(tr("Идёт тест скорости", "Benchmark in progress"));
   unlockMonitor();
-  if (chosen.some((l) => l.voice && !get(l.voice)))
+  if (
+    retry &&
+    ((retry.modelKey && retry.modelKey !== modelInfo?.active) ||
+      (retry.family || "fish_drama3") !== family())
+  )
+    return notify(
+      tr("Выберите исходную модель", "Select the original model first"),
+    );
+  if (usesReference() && chosen.some((l) => l.voice && !get(l.voice)))
     return notify(tr("Замените удалённый голос", "Replace the deleted voice"));
+  if (qwenKind() === "Base" && chosen.some((l) => !l.voice))
+    return notify(
+      tr(
+        "Для Qwen3-TTS Base выберите голос в каждой реплике",
+        "Choose a reference for each Qwen3-TTS Base line",
+      ),
+    );
   const first = retry || seed === "" ? null : Number(seed);
   if (
     first !== null &&
@@ -541,7 +637,12 @@ function runBatch(chosen, designMode, retry, tracks) {
     dest: designMode ? "preview" : "result",
     body: structuredClone({
       description: retry ? retry.description : designMode ? desc : "",
-      lines: chosen.map(({ text, voice }) => ({ text, voice })),
+      modelKey: modelInfo?.target || modelInfo?.active,
+      lines: chosen.map((l) => ({
+        text: speechText(l.text),
+        voice: retry ? l.voice : assigned(l),
+        instruct: retry ? l.instruct : instruction(l),
+      })),
       singlePass: retry
         ? (retry.singlePass ?? !!prefs.singlePass)
         : !!prefs.singlePass,
@@ -577,7 +678,7 @@ async function drain() {
         progress = j.total > 1 ? j.index + "/" + j.total : "";
         queueBadge();
         goState();
-        await waitForModel();
+        await waitForModel(j.body.modelKey);
         j.rendering = true;
         goState();
         const slot = Math.floor(i / j.copies);
@@ -677,7 +778,8 @@ function persist() {
     desc,
     script: script === demo ? undefined : script,
     seed,
-    sampling,
+    sampling: family() === "fish_drama3" ? sampling : project.sampling,
+    modelSampling: { ...project.modelSampling, [family()]: sampling },
     result: result?.id,
     preview: preview?.id,
   });
@@ -692,7 +794,7 @@ function loadProject(p) {
   desc = p.desc || "";
   script = p.script ?? demo;
   seed = p.seed ?? "";
-  sampling = { ...defaults, ...p.sampling };
+  useProfile();
   active = 0;
   result = takes.find((t) => t.id === p.result);
   preview = takes.find((t) => t.id === p.preview);
@@ -786,18 +888,18 @@ function nameProject(i) {
     projectMenu,
   );
 }
-function dropProject(i) {
+async function dropProject(i) {
   const p = projects.items[i];
   if (projects.items.length === 1) return;
   if (pending().some((j) => j.p === p))
-    return alert(tr("Дождитесь очереди", "Wait for the queue"));
+    return notify(tr("Дождитесь очереди", "Wait for the queue"));
   if (
-    !confirm(
+    !(await ask(
       tr(
         "Удалить пространство и его текст? ",
         "Delete workspace and its text? ",
       ) + p.name,
-    )
+    ))
   )
     return;
   projects.items.splice(i, 1);
@@ -836,7 +938,7 @@ function projectBar() {
       : "") +
     (page === "speech"
       ? '<button id="tagToggle" title="' +
-        tr("Аудиотеги", "Voice cues") +
+        tr("Модель и параметры", "Model and parameters") +
         '" onclick="panel(\'hideTags\')">' +
         icon("panel-right") +
         "</button>"
@@ -924,11 +1026,9 @@ function wave(t, n = "", kind = "takes", current = false) {
     (current ? "current" : "") +
     '" data-take="' +
     t.id +
-    '"><audio hidden preload="none" src="/' +
-    kind +
-    "/" +
-    t.id +
-    '.wav"></audio><button class="listen" title="' +
+    '"><audio hidden preload="none" src="' +
+    (t.builtin ? previewUrl(t.id) : "/" + kind + "/" + t.id + ".wav") +
+    '"></audio><button class="listen" title="' +
     tr("Воспроизвести / пауза", "Play / pause") +
     '">' +
     icon("play") +
@@ -1107,7 +1207,20 @@ function initWaves() {
         old.redraw();
       }
       if (at != null) a.currentTime = at >= a.duration ? 0 : at;
-      if (play) a.play().catch((e) => notify(e.message));
+      if (play) {
+        if (a.error) a.load();
+        a.play().catch((e) => {
+          if (e.name !== "AbortError")
+            notify(
+              stock(w.dataset.take)
+                ? tr(
+                    "Превью недоступно. Повторите при подключении к сети.",
+                    "Preview unavailable. Retry when online.",
+                  )
+                : e.message,
+            );
+        });
+      }
       draw();
     }
     btn.onclick = () => (a.paused ? select(true) : a.pause());
@@ -1185,7 +1298,7 @@ function emptyState(q, lib) {
       : '<button class="primary" onclick="show(\'' +
         next +
         "')\">" +
-        (lib
+        (next === "design"
           ? tr("Создать голос", "Create voice")
           : tr("Озвучить текст", "Text to speech")) +
         "</button>" +
@@ -1215,16 +1328,16 @@ function saveFolders() {
   localStorage.voiceFolders = JSON.stringify(folders);
   collection($("#query").value);
 }
-function editFolder(action) {
+async function editFolder(action) {
   const f = folders.names.find((x) => x.id === folder);
   if (action === "remove") {
     if (
-      !confirm(
+      !(await ask(
         tr(
           "Удалить папку? Голоса останутся в библиотеке.",
           "Remove folder? Voices will stay in the library.",
         ),
-      )
+      ))
     )
       return;
     folders.names = folders.names.filter((x) => x !== f);
@@ -1249,81 +1362,6 @@ function editFolder(action) {
     );
   }
   saveFolders();
-}
-function library(q) {
-  const items = voices.filter(
-    (v) =>
-      (folder === "all" ||
-        (folder === "fav" ? v.favorite : folders.map[v.id] === folder)) &&
-      normal([v.name, v.description, v.text].join(" ")).includes(normal(q)),
-  );
-  ws.innerHTML =
-    '<div class="scroll full"><div class="folders row"><select id="folder"><option value="all">' +
-    tr("Все голоса", "All voices") +
-    '</option><option value="fav">★ ' +
-    tr("Избранное", "Favorites") +
-    "</option>" +
-    folderOptions(folder) +
-    '</select><button title="' +
-    tr("Создать папку", "New folder") +
-    '" onclick="editFolder(\'add\')">' +
-    icon("folder-plus") +
-    "</button>" +
-    (!["fav", "all"].includes(folder)
-      ? '<button title="' +
-        tr("Переименовать папку", "Rename folder") +
-        '" onclick="editFolder(\'rename\')">' +
-        icon("pencil") +
-        '</button><button title="' +
-        tr("Удалить папку", "Delete folder") +
-        '" onclick="editFolder(\'remove\')">' +
-        icon("trash-2") +
-        "</button>"
-      : "") +
-    '</div><div class="grid">' +
-    (items
-      .map(
-        (v) =>
-          '<div class="card"><div class="row">' +
-          avatar(v.id) +
-          '<h2 class="grow">' +
-          esc(v.name) +
-          '</h2><button class="favorite" aria-pressed="' +
-          !!v.favorite +
-          '" title="' +
-          tr("Избранное", "Favorite") +
-          '">' +
-          (v.favorite ? "★" : "☆") +
-          '</button><button class="manage" title="' +
-          tr("Изменить", "Edit") +
-          '">' +
-          icon("ellipsis") +
-          "</button></div><p>" +
-          esc(v.description || v.text) +
-          "</p>" +
-          wave(v, "", "voices") +
-          '<button class="outline" onclick="choose(\'' +
-          v.id +
-          "')\">" +
-          tr("Использовать в реплике", "Use for this line") +
-          icon("arrow-up-right") +
-          "</button></div>",
-      )
-      .join("") || emptyState(q, true)) +
-    "</div></div>";
-  $("#folder").value = folder;
-  $("#folder").onchange = (e) => {
-    folder = e.target.value;
-    collection(q);
-  };
-  $$(".grid .card").forEach((el, i) => {
-    const v = items[i];
-    el.querySelector(".favorite").onclick = () =>
-      manage(v, { favorite: !v.favorite });
-    el.querySelector(".manage").onclick = () => editVoice(v);
-  });
-  initWaves();
-  icons();
 }
 function editVoice(v) {
   modal(
@@ -1367,18 +1405,22 @@ function editVoice(v) {
     e.preventDefault();
     manage(
       v,
-      { name: $("#editVoice input").value, hue },
+      {
+        name: $("#editVoice input").value,
+        hue,
+        source: $("#manualOrigin")?.value,
+      },
       $("#editVoice select").value,
     );
   };
-  $("#removeVoice").onclick = () => {
+  $("#removeVoice").onclick = async () => {
     if (pending().some((j) => j.body.lines.some((l) => l.voice === v.id)))
-      return alert(tr("Голос используется в очереди", "Voice in queue"));
+      return notify(tr("Голос используется в очереди", "Voice in queue"));
     const used = projects.items
       .filter((p) => p.lines?.some((l) => l.voice === v.id))
       .map((p) => p.name);
     if (
-      confirm(
+      await ask(
         tr("Удалить голос ", "Delete voice ") +
           v.name +
           "? " +
@@ -1399,7 +1441,7 @@ async function manage(v, change, target) {
     } else Object.assign(v, saved);
     if (target !== undefined) folders.map[v.id] = target;
     if (dlg.open) dlg.close();
-    $("#total").textContent = voices.length;
+    $("#total").textContent = voices.length + stockVoices().length;
     saveFolders();
   } catch (e) {
     notify(e.message);

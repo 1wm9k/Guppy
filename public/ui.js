@@ -27,10 +27,38 @@ let page = "speech",
   tab = tr("Все", "All");
 function notify(text) {
   clearTimeout(timer);
+  $("#toast").className = "";
+  if (dlg.open) {
+    const note =
+      dlg.querySelector(".inlineNotice") || document.createElement("output");
+    note.className = "inlineNotice";
+    note.textContent = text;
+    dlg.querySelector("header")?.after(note);
+    timer = setTimeout(() => note.remove(), 5000);
+    return;
+  }
   $("#toast").textContent = text;
   $("#toast").className = "show";
   timer = setTimeout(() => ($("#toast").className = ""), 5000);
 }
+// Keep native constraint checks but show validation in the current Guppy view.
+document.addEventListener(
+  "invalid",
+  (e) => {
+    e.preventDefault();
+    const field = e.target;
+    if (field.form && field.form.querySelector(":invalid") !== field) return;
+    field.focus();
+    notify(
+      field.type === "file"
+        ? tr("Выберите WAV-файл", "Choose a WAV file")
+        : field.validity.valueMissing
+          ? tr("Заполните это поле", "Fill in this field")
+          : tr("Проверьте значение", "Check this value"),
+    );
+  },
+  true,
+);
 async function api(url, body) {
   const r = await fetch(
     "/api/" + url,
@@ -60,7 +88,8 @@ async function api(url, body) {
 const get = (id) => voices.find((v) => v.id === id);
 const avatar = (id) =>
   '<span class="orb" style="--h:' +
-  (get(id)?.hue ??
+  (speakerInfo[id]?.[2] ??
+    get(id)?.hue ??
     (id
       ? (voices
           .slice()
@@ -100,9 +129,30 @@ dlg.onclick = (e) => {
   if (e.target === dlg && !dlg.matches(":hover")) dlg.close();
 };
 dlg.onclose = () => {
+  if (dlg.open) return;
   clearWaves(dlg);
   dlg.replaceChildren();
 };
+// Use a second dialog so cancelling a confirmation preserves the underlying form.
+function ask(message, action = tr("Удалить", "Delete"), danger = true) {
+  return new Promise((resolve) => {
+    const box = document.createElement("dialog");
+    box.className = "ask";
+    box.setAttribute("aria-labelledby", "question");
+    box.innerHTML = `<h2 id="question">${esc(message)}</h2>
+      <form method="dialog" class="row"><button autofocus value="cancel">${tr("Отмена", "Cancel")}</button>
+      <button class="primary${danger ? " danger" : ""}" value="yes">${esc(action)}</button></form>`;
+    box.onclose = () => {
+      box.remove();
+      resolve(box.returnValue === "yes");
+    };
+    box.onclick = (e) => {
+      if (e.target === box && !box.matches(":hover")) box.close();
+    };
+    document.body.append(box);
+    box.showModal();
+  });
+}
 function confirmEdit(fn) {
   if (!lines.some((l) => l.text.trim())) return fn();
   modal(
@@ -118,65 +168,22 @@ function confirmEdit(fn) {
   };
 }
 function choose(id) {
-  lines[active].voice = id;
+  if (qwenKind() === "CustomVoice") lines[active].qSpeaker = id;
+  else if (isGiga()) lines[active].builtin = id;
+  else lines[active].voice = id;
   persist();
   dlg.close();
   show("speech");
-}
-function picker() {
-  modal(
-    tr("Выберите голос", "Choose a voice"),
-    tr(
-      '<input id="findVoice" placeholder="Поиск по библиотеке"><div id="choices"></div><div class="row"><button onclick="dlg.close();show(\'design\')">',
-      '<input id="findVoice" placeholder="Search library"><div id="choices"></div><div class="row"><button onclick="dlg.close();show(\'design\')">',
-    ) +
-      icon("wand-sparkles") +
-      tr(
-        'Создать голос</button><button onclick="importVoice()">',
-        'Create voice</button><button onclick="importVoice()">',
-      ) +
-      icon("upload") +
-      tr("Загрузить WAV</button></div>", "Upload WAV</button></div>"),
-  );
-  const update = () => {
-    $("#choices").innerHTML = [
-      { id: "", name: tr("Голос модели", "Model voice") },
-      ...voices,
-    ]
-      .filter((v) => normal(v.name).includes(normal($("#findVoice").value)))
-      .map(
-        (v) =>
-          '<div class="row"><button class="select" onclick="choose(\'' +
-          v.id +
-          "')\">" +
-          avatar(v.id) +
-          esc(v.name) +
-          (v.id === lines[active].voice ? icon("check") : "") +
-          "</button>" +
-          (v.id
-            ? tr(
-                '<button title="Прослушать" onclick="audition(this,\'',
-                '<button title="Listen" onclick="audition(this,\'',
-              ) +
-              v.id +
-              "')\">" +
-              icon("play") +
-              "</button>"
-            : "") +
-          "</div>",
-      )
-      .join("");
-    icons();
-  };
-  $("#findVoice").oninput = update;
-  update();
 }
 let listener;
 function audition(btn, id) {
   const same = listener?.btn === btn && !listener.paused;
   listener?.pause();
   if (same) return;
-  const a = (listener = new Audio("/voices/" + id + ".wav"));
+  document.querySelectorAll("audio").forEach((audio) => audio.pause());
+  const a = (listener = new Audio(
+    stock(id) ? previewUrl(id) : "/voices/" + id + ".wav",
+  ));
   a.btn = btn;
   btn.innerHTML = icon("pause");
   icons();
@@ -186,7 +193,16 @@ function audition(btn, id) {
       icons();
     }
   };
-  a.play();
+  a.play().catch((e) => {
+    if (listener !== a || e.name === "AbortError") return;
+    a.onpause();
+    btn.title = tr(
+      "Превью недоступно. Нажмите для повтора.",
+      "Preview unavailable. Click to retry.",
+    );
+    btn.innerHTML = icon("refresh-cw");
+    icons();
+  });
 }
 dlg.addEventListener("close", () => listener?.pause());
 document.addEventListener(
@@ -199,12 +215,100 @@ document.addEventListener(
   },
   true,
 );
+const cuePattern = /\[[^\[\]\n]*\]/g;
+const standardCues = new Set(
+  Object.values(russianGroups)
+    .flat()
+    .map(([, code]) => normal(code)),
+);
+function speechText(text) {
+  if (usesCues() || !text.includes("[")) return text;
+  return text
+    .replace(cuePattern, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ +([.,!?…;:])/g, "$1")
+    .trim();
+}
+const cueTip = document.createElement("div");
+cueTip.id = "cueTip";
+cueTip.role = "tooltip";
+cueTip.hidden = true;
+document.body.append(cueTip);
+function closeCueTip() {
+  cueTip.hidden = true;
+}
+document.addEventListener("scroll", closeCueTip, true);
+window.addEventListener("blur", closeCueTip);
+function hoverCue(e) {
+  const marks =
+    e.currentTarget.previousElementSibling.querySelectorAll(".skippedCue");
+  for (const tag of marks) {
+    for (const r of tag.getClientRects()) {
+      if (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      )
+        continue;
+      cueTip.textContent = tag.dataset.hint;
+      cueTip.hidden = false;
+      cueTip.style.left =
+        Math.max(8, Math.min(r.left, innerWidth - cueTip.offsetWidth - 8)) +
+        "px";
+      cueTip.style.top =
+        (r.top > cueTip.offsetHeight + 12
+          ? r.top - cueTip.offsetHeight - 7
+          : r.bottom + 7) + "px";
+      return;
+    }
+  }
+  closeCueTip();
+}
 function mark(i) {
+  closeCueTip();
   const a = $$("#turns textarea")[i],
     m = a.previousElementSibling;
-  m.innerHTML =
-    esc(a.value).replace(/\[[^\]\n]*\]/g, (x) => "<mark>" + x + "</mark>") +
-    "\n";
+  const html = [];
+  let end = 0;
+  for (const match of a.value.matchAll(cuePattern)) {
+    const raw = match[0],
+      tag = esc(raw);
+    html.push(esc(a.value.slice(end, match.index)));
+    if (!usesCues()) {
+      const hint = standardCues.has(normal(raw.slice(1, -1)))
+        ? tr(
+            sourceNames()[family()] +
+              " не поддерживает аудиотеги. Этот тег будет пропущен.",
+            sourceNames()[family()] +
+              " does not support audio tags. This tag will be skipped.",
+          )
+        : tr(
+            sourceNames()[family()] +
+              " не поддерживает пользовательские теги. Эта ремарка будет пропущена.",
+            sourceNames()[family()] +
+              " does not support custom tags. This cue will be skipped.",
+          );
+      html.push(
+        `<mark class="skippedCue" data-hint="${esc(hint)}">${tag}</mark>`,
+      );
+    } else html.push("<mark>" + tag + "</mark>");
+    end = match.index + raw.length;
+  }
+  const skipped = !usesCues() && end > 0;
+  m.innerHTML = html.join("") + esc(a.value.slice(end)) + "\n";
+  a.parentElement.classList.toggle("hasSkipped", skipped);
+  a.onpointermove = skipped ? hoverCue : null;
+  a.onpointerleave = a.onpointerdown = closeCueTip;
+  if (skipped)
+    a.setAttribute(
+      "aria-description",
+      tr(
+        sourceNames()[family()] + " пропустит теги при озвучке",
+        sourceNames()[family()] + " skips cues during synthesis",
+      ),
+    );
+  else a.removeAttribute("aria-description");
   a.style.height = "auto";
   a.style.height = a.scrollHeight + "px";
 }
@@ -213,6 +317,7 @@ function focusLine(i) {
   $$(".turn").forEach((el, k) => el.classList.toggle("active", k === i));
 }
 function turns() {
+  closeCueTip();
   clearWaves($("#turns"));
   stopMix();
   $("#turns").innerHTML = lines
@@ -223,8 +328,29 @@ function turns() {
         '<button class="select" onclick="focusLine(' +
         i +
         ');picker()">' +
-        voiceBtn(l.voice) +
-        '</button><span class="grow"></span>' +
+        (isGiga()
+          ? avatar(assigned(l)) + builtIn(assigned(l)) + icon("chevron-down")
+          : qwenKind() === "CustomVoice"
+            ? avatar(assigned(l)) +
+              qwenSpeakers[assigned(l)] +
+              icon("chevron-down")
+            : qwenKind() === "VoiceDesign"
+              ? icon("wand-sparkles") +
+                esc(
+                  l.qDesign?.slice(0, 32) ||
+                    tr("Описание голоса", "Voice description"),
+                ) +
+                icon("chevron-down")
+              : qwenKind() === "Base" && !l.voice
+                ? icon("mic") +
+                  tr("Выберите голос", "Choose voice") +
+                  icon("chevron-down")
+                : voiceBtn(l.voice)) +
+        "</button>" +
+        (qwenKind() === "CustomVoice"
+          ? `<button class="qStyle" onclick="focusLine(${i});editInstruction()">${icon("sliders-horizontal")}${esc(l.qStyle?.slice(0, 23) || tr("Стиль", "Style"))}</button>`
+          : "") +
+        '<span class="grow"></span>' +
         (project.editing ? '<div class="lineTools row"></div>' : "") +
         (lines.length > 1 || project.editing
           ? tr(
@@ -257,6 +383,9 @@ function turns() {
     )
     .join("");
   $$("#turns textarea").forEach((a, i) => {
+    if (isGiga())
+      a.placeholder = tr("Введите текст на русском…", "Enter Russian text…");
+    if (isQwen()) a.placeholder = tr("Введите текст…", "Enter text…");
     a.value = lines[i].text;
     a.onfocus = () => focusLine(i);
     a.oninput = () => {
@@ -267,7 +396,11 @@ function turns() {
       count();
     };
     a.onkeydown = (e) => {
-      if (e.key === "/" && !a.value.slice(0, a.selectionStart).match(/\S$/)) {
+      if (
+        usesCues() &&
+        e.key === "/" &&
+        !a.value.slice(0, a.selectionStart).match(/\S$/)
+      ) {
         e.preventDefault();
         openSearch();
       }
@@ -280,19 +413,20 @@ function turns() {
   count();
   icons();
 }
-function removeLine(i) {
+async function removeLine(i) {
   const remove = () => {
     lines.splice(i, 1);
     active = Math.min(active, lines.length - 1);
     persist();
     turns();
   };
-  if (!lines[i].text || confirm(tr("Удалить реплику?", "Remove line?")))
+  if (!lines[i].text || (await ask(tr("Удалить реплику?", "Remove line?"))))
     remove();
 }
 function addLine() {
   if (lines.length >= 80) return notify(tr("До 80 реплик", "Up to 80 lines"));
   if (
+    usesReference() &&
     lines.length === 1 &&
     !lines[0].voice &&
     !lines[0].chosen &&
@@ -303,8 +437,15 @@ function addLine() {
   const next =
     lines.at(-2)?.voice ||
     (previous ? voices.find((v) => v.id !== previous)?.id || previous : "");
-  lines.push({ text: "", voice: next });
-  if (!previous)
+  lines.push({
+    text: "",
+    voice: next,
+    qSpeaker:
+      lines.at(-2)?.qSpeaker ||
+      (assigned(lines.at(-1)) === "vivian" ? "ryan" : "vivian"),
+    builtin: assigned(lines.at(-1)) === "voice_2" ? "voice_1" : "voice_2",
+  });
+  if (!previous && usesReference())
     notify(
       tr(
         "Для разных ролей назначьте каждой реплике голос из библиотеки.",
@@ -350,12 +491,46 @@ function insert(s) {
   if (innerWidth < 851) $("aside").classList.remove("pop");
 }
 function openSearch() {
+  if (!usesCues()) return;
+  sideView("tags");
   if (localStorage.hideTags === "1") panel("hideTags");
   $("aside").classList.add("pop");
   $("#search").focus();
   $("#search").select();
 }
-const defaults = { temperature: 1, top_p: 0.9, top_k: 4097, max_tokens: 1024 };
+const dramaDefaults = {
+  temperature: 1,
+  top_p: 0.9,
+  top_k: 4097,
+  max_tokens: 1024,
+};
+let defaults = dramaDefaults;
+function useProfile() {
+  defaults = isGiga()
+    ? {
+        synthesisSpeed: 1,
+        gain_db: 0,
+        noise_scale: 0.2,
+        sentence_pause_ms: 500,
+      }
+    : isQwen()
+      ? {
+          temperature: 0.9,
+          top_p: 1,
+          top_k: 50,
+          max_tokens: 1024,
+          language: "auto",
+        }
+      : family() === "fish_audio"
+        ? { temperature: 0.8, top_p: 0.8, top_k: 30, max_tokens: 1024 }
+        : dramaDefaults;
+  sampling = {
+    ...defaults,
+    ...(family() === "fish_drama3"
+      ? project.sampling
+      : project.modelSampling?.[family()]),
+  };
+}
 let sampling = { ...defaults, ...JSON.parse(localStorage.sampling || "{}") };
 function controlsButton() {
   return (
@@ -376,52 +551,104 @@ function samplingPanel() {
     page === "speech" ? "beforebegin" : "afterend",
     panel,
   );
-  const fields = [
-    [
-      "temperature",
-      "Temperature",
-      0,
-      2,
-      0.01,
-      tr(
-        "Ниже — более предсказуемая речь. Выше — больше вариаций, но возможны артефакты.",
-        "Lower values are more predictable. Higher values add variety but may cause artifacts.",
-      ),
-    ],
-    [
-      "top_p",
-      "Top P",
-      0,
-      1,
-      0.01,
-      tr(
-        "Оставляет варианты с заданной суммарной вероятностью. Чем ниже, тем уже выбор.",
-        "Keeps candidates up to this cumulative probability. Lower values narrow the choice.",
-      ),
-    ],
-    [
-      "top_k",
-      "Top K",
-      1,
-      4097,
-      1,
-      tr(
-        "Число вариантов после Top P. 4097 снимает ограничение. При малых значениях возможны длинные паузы.",
-        "Candidates kept after Top P. 4097 disables the limit. Small values may cause long silences.",
-      ),
-    ],
-    [
-      "max_tokens",
-      tr("Лимит кадров", "Frame limit"),
-      1,
-      2048,
-      1,
-      tr(
-        "Потолок на фрагмент, около 21,5 кадра в секунду. Малый лимит может оборвать речь. Доступную длину ограничивает контекст.",
-        "Maximum per chunk at about 21.5 frames per second. Low values may cut speech short. Context limits apply.",
-      ),
-    ],
-  ];
+  const fields = isGiga()
+    ? [
+        [
+          "synthesisSpeed",
+          tr("Темп", "Speed"),
+          0.25,
+          4,
+          0.05,
+          tr("Темп синтеза, 1 — обычный.", "Synthesis speed. 1 is normal."),
+        ],
+        [
+          "gain_db",
+          tr("Усиление, дБ", "Gain, dB"),
+          -60,
+          40,
+          1,
+          tr(
+            "Высокие значения могут вызвать искажения.",
+            "High gain may cause clipping.",
+          ),
+        ],
+        [
+          "noise_scale",
+          tr("Вариативность", "Variation"),
+          0,
+          2,
+          0.01,
+          tr(
+            "Выше — больше вариаций звучания.",
+            "Higher values add vocal variation.",
+          ),
+        ],
+        [
+          "sentence_pause_ms",
+          tr("Пауза, мс", "Pause, ms"),
+          0,
+          5000,
+          10,
+          tr(
+            "Между предложениями в реплике.",
+            "Between sentences within one line.",
+          ),
+        ],
+      ]
+    : [
+        [
+          "temperature",
+          "Temperature",
+          0,
+          2,
+          0.01,
+          tr(
+            "Ниже — более предсказуемая речь. Выше — больше вариаций, но возможны артефакты.",
+            "Lower values are more predictable. Higher values add variety but may cause artifacts.",
+          ),
+        ],
+        [
+          "top_p",
+          "Top P",
+          0,
+          1,
+          0.01,
+          tr(
+            "Оставляет варианты с заданной суммарной вероятностью. Чем ниже, тем уже выбор.",
+            "Keeps candidates up to this cumulative probability. Lower values narrow the choice.",
+          ),
+        ],
+        [
+          "top_k",
+          "Top K",
+          1,
+          4097,
+          1,
+          tr(
+            "Число вариантов после Top P. 4097 снимает ограничение. При малых значениях возможны длинные паузы.",
+            "Candidates kept after Top P. 4097 disables the limit. Small values may cause long silences.",
+          ),
+        ],
+        [
+          "max_tokens",
+          tr("Лимит кадров", "Frame limit"),
+          1,
+          2048,
+          1,
+          tr(
+            "Потолок на фрагмент, около 21,5 кадра в секунду. Малый лимит может оборвать речь. Доступную длину ограничивает контекст.",
+            "Maximum per chunk at about 21.5 frames per second. Low values may cut speech short. Context limits apply.",
+          ),
+        ],
+      ];
+  if (isQwen()) fields[0][2] = fields[1][2] = 0.01;
+  if (family() === "fish_audio" || isQwen()) {
+    fields[2][5] = tr(
+      "Число вариантов для выбора токена.",
+      "Number of candidate tokens.",
+    );
+    fields[3][5] = tr("Лимит токенов на фрагмент.", "Token limit per segment.");
+  }
   panel.innerHTML =
     '<div class="paramGrid">' +
     fields
@@ -443,6 +670,20 @@ function samplingPanel() {
     icon("rotate-ccw") +
     tr("Сбросить", "Reset") +
     "</button></div>";
+  if (isQwen()) {
+    const names = new Intl.DisplayNames([locale], { type: "language" });
+    panel.insertAdjacentHTML(
+      "afterbegin",
+      `<label class="qLanguage">${tr("Язык речи", "Speech language")}<select id="qLanguage">
+      <option value="auto">${tr("Авто", "Auto")}</option>
+      ${qwenLanguages.map((code) => `<option value="${code}">${names.of(code)}</option>`).join("")}</select></label>`,
+    );
+    $("#qLanguage").value = sampling.language;
+    $("#qLanguage").onchange = (e) => {
+      sampling.language = e.target.value;
+      refresh();
+    };
+  }
   const syncPreset = presets(panel, refresh);
   function refresh() {
     syncPreset();
@@ -452,8 +693,9 @@ function samplingPanel() {
       seed !== "" ||
         Object.keys(defaults).some((k) => sampling[k] !== defaults[k]),
     );
-    $("#max_tokensHint").textContent =
-      "≈ " + (sampling.max_tokens / 21.5).toFixed(1) + tr(" с", " s");
+    if (family() === "fish_drama3")
+      $("#max_tokensHint").textContent =
+        "≈ " + (sampling.max_tokens / 21.5).toFixed(1) + tr(" с", " s");
   }
   for (const [key] of fields) {
     const number = $("#" + key),
@@ -482,6 +724,7 @@ function samplingPanel() {
   };
   $("#resetParams").onclick = () => {
     sampling = { ...defaults };
+    if (isQwen()) $("#qLanguage").value = sampling.language;
     seed = "";
     $("#seed").value = "";
     for (const [key] of fields)
@@ -698,9 +941,10 @@ async function generate(i) {
       ? [lines[i]]
       : lines.filter(
           (l) =>
-            l.text.trim() &&
+            speechText(l.text).trim() &&
             (!project.editing || !selectedLines.size || selectedLines.has(l)),
         );
+  if (designMode && !$("#desc")) return;
   if (designMode && !desc.trim()) {
     $("#desc").focus();
     return notify(
@@ -745,8 +989,13 @@ function saveVoice(id) {
 function importVoice() {
   voiceForm();
 }
-function voiceForm(t) {
-  modal(
+function voiceForm(t, inline) {
+  const draw = inline
+    ? (title, html) => {
+        inline.innerHTML = html;
+      }
+    : modal;
+  draw(
     t
       ? tr("Сохранить голос", "Save voice")
       : tr("Импорт голоса", "Import voice"),
@@ -770,12 +1019,58 @@ function voiceForm(t) {
         '</textarea></label><small>Check that the text matches the recording.</small><output></output><button class="primary">Save to library</button></form>',
       ),
   );
-  $("dialog form").onsubmit = async (e) => {
+  const voiceFields = (inline || dlg).querySelector("form");
+  if (inline) {
+    voiceFields.className = "cloneForm";
+    voiceFields.insertAdjacentHTML(
+      "afterbegin",
+      `<h2>${tr("Клонирование по записи", "Clone from a recording")}</h2><small>${tr("Сохраните чистую запись одного спикера. Используйте её в озвучке с Drama 3, S2 Pro или Qwen Base.", "Save a clean recording of one speaker. Use it in the editor with Drama 3, S2 Pro or Qwen Base.")}</small>`,
+    );
+    const file = voiceFields.elements.wav;
+    file.parentNode.insertAdjacentHTML(
+      "afterend",
+      "<audio hidden controls></audio>",
+    );
+    const audio = voiceFields.querySelector("audio");
+    voiceFields
+      .querySelector("output")
+      .insertAdjacentHTML(
+        "beforebegin",
+        `<label>${tr("Текст для пробы", "Sample text")}<input name="sample" maxlength="500" value="${tr("Проверим, как звучит мой голос. Слышишь разницу?", "Let's hear how my voice sounds. Can you tell the difference?")}"></label><audio controls hidden id="cloneAudio"></audio><button type="submit" class="outline" id="cloneTest">${icon("play")}${tr("Создать пробу", "Generate preview")}</button>`,
+      );
+    const invalidate = () => {
+      const player = voiceFields.querySelector("#cloneAudio");
+      if (player.src) {
+        player.pause();
+        URL.revokeObjectURL(player.src);
+        player.removeAttribute("src");
+        player.hidden = true;
+      }
+    };
+    voiceFields.addEventListener("input", (e) => {
+      if (e.target.name !== "title") invalidate();
+    });
+    file.onchange = () => {
+      if (audio.src) URL.revokeObjectURL(audio.src);
+      audio.hidden = !file.files[0];
+      if (!audio.hidden) audio.src = URL.createObjectURL(file.files[0]);
+    };
+  }
+  voiceFields.onsubmit = async (e) => {
     e.preventDefault();
     const form = e.target,
       f = new FormData(form),
-      btn = form.querySelector("button");
-    btn.disabled = true;
+      btn = e.submitter || form.querySelector(".primary"),
+      testing = btn.id === "cloneTest";
+    form.querySelector("output").textContent = "";
+    const buttons = [...form.querySelectorAll("button")];
+    buttons.forEach((b) => (b.disabled = true));
+    const previous = btn.innerHTML;
+    const inputs = [...form.querySelectorAll("input,textarea")];
+    inputs.forEach((input) => (input.readOnly = true));
+    if (inline) form.elements.wav.disabled = true;
+
+    if (testing) btn.textContent = tr("Генерация…", "Generating…");
     try {
       const b = { name: f.get("title"), text: f.get("words"), take: t?.id };
       if (!t) {
@@ -808,31 +1103,80 @@ function voiceForm(t) {
           URL.revokeObjectURL(probe.src);
         }
       }
+      if (testing) {
+        if (
+          busy ||
+          !usesReference() ||
+          (!$(".taskModel")?.value && !modelInfo?.external)
+        )
+          throw Error(
+            tr(
+              "Выберите Drama 3, S2 Pro или Qwen Base и дождитесь очереди",
+              "Select Drama 3, S2 Pro or Qwen Base and wait for the queue",
+            ),
+          );
+        const modelKey = modelInfo.active;
+        await waitForModel(modelKey);
+        const r = await fetch("/api/clone-preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...b, modelKey, sample: f.get("sample") }),
+        });
+        if (!r.ok) throw Error((await r.json()).error);
+        const blob = await r.blob();
+        if (!form.isConnected) return;
+        const player = form.querySelector("#cloneAudio");
+        if (player.src) URL.revokeObjectURL(player.src);
+        player.src = URL.createObjectURL(blob);
+        player.hidden = false;
+        if (prefs.autoplay) player.play().catch(() => {});
+        return;
+      }
       const v = await api("voice", b);
       voices.unshift(v);
-      folder = "all";
-      dlg.close();
-      show("library");
+      resetLibrary();
+      if (form.isConnected) {
+        dlg.close();
+        show("library");
+      }
       notify(tr("Голос сохранён", "Voice saved"));
     } catch (err) {
       form.querySelector("output").textContent = err.message;
     } finally {
-      btn.disabled = false;
+      inputs.forEach((input) => (input.readOnly = false));
+      if (inline) form.elements.wav.disabled = false;
+      buttons.forEach((b) => (b.disabled = false));
+      btn.innerHTML = previous;
     }
   };
 }
-function restore(id) {
+async function restore(id) {
   const t = takes.find((t) => t.id === id);
   const apply = () => {
     seed = t.seed;
-    sampling = { ...defaults, ...t.sampling };
+    if ((t.family || "fish_drama3") === family()) {
+      sampling = { ...defaults, ...t.sampling };
+      if (isGiga()) {
+        sampling.synthesisSpeed = sampling.speed ?? 1;
+        delete sampling.speed;
+      }
+    }
     if (t.description) {
+      creation = "design";
       desc = t.description;
       script = t.lines[0].text;
       preview = t;
       show("design");
     } else {
-      lines = structuredClone(t.lines);
+      lines = structuredClone(t.lines).map((l) =>
+        t.family === "gigaedge_tts"
+          ? { text: l.text, voice: "", builtin: l.voice }
+          : t.variant === "1.7B-CustomVoice"
+            ? { text: l.text, voice: "", qSpeaker: l.voice, qStyle: l.instruct }
+            : t.variant === "1.7B-VoiceDesign"
+              ? { text: l.text, voice: "", qDesign: l.instruct }
+              : l,
+      );
       active = 0;
       result = t;
       show("speech");
@@ -843,12 +1187,14 @@ function restore(id) {
     if (
       !desc ||
       desc === t.description ||
-      confirm(
+      (await ask(
         tr(
           "Заменить текущее описание и текст пробы?",
           "Replace the current description and sample text?",
         ),
-      )
+        tr("Заменить", "Replace"),
+        false,
+      ))
     )
       apply();
   } else confirmEdit(apply);
@@ -862,6 +1208,12 @@ function collection(q = "") {
     .map(
       (t) =>
         '<div class="card"><div class="row"><small>' +
+        esc(
+          [sourceNames()[t.family || "fish_drama3"], t.variant]
+            .filter(Boolean)
+            .join(" "),
+        ) +
+        " · " +
         new Date(t.time).toLocaleString(locale) +
         " · Seed " +
         t.seed +
@@ -870,7 +1222,13 @@ function collection(q = "") {
           ? tr("Проба голоса", "Voice preview")
           : t.lines
               .map((l) =>
-                esc(get(l.voice)?.name || tr("Голос модели", "Model voice")),
+                esc(
+                  t.family === "gigaedge_tts"
+                    ? builtIn(l.voice)
+                    : qwenSpeakers[l.voice] ||
+                        get(l.voice)?.name ||
+                        tr("Голос модели", "Model voice"),
+                ),
               )
               .filter((v, i, a) => a.indexOf(v) === i)
               .join(", ")) +
@@ -898,12 +1256,19 @@ function collection(q = "") {
   icons();
 }
 function show(next) {
+  closeCueTip();
+  for (const a of $$(".cloneForm audio"))
+    if (a.src) {
+      a.pause();
+      URL.revokeObjectURL(a.src);
+    }
   stopMix();
   clearWaves(document);
   page = next;
+  document.body.dataset.page = page;
   projectBar();
   listener?.pause();
-  $("#total").textContent = voices.length;
+  $("#total").textContent = voices.length + stockVoices().length;
   $$("nav [data-page]").forEach((b) =>
     b.classList.toggle("selected", b.dataset.page === page),
   );
@@ -914,7 +1279,7 @@ function show(next) {
       ? "<button onclick=\"confirmEdit(()=>{lines=[{voice:'',text:''}];active=0;seed='';result=null;persist();show(page)})\">" +
         icon("file-plus-2") +
         tr("Новый текст</button>", "New text</button>")
-      : page === "design" || page === "settings"
+      : page === "design" || page === "settings" || page === "models"
         ? ""
         : tr(
             '<input placeholder="Поиск" id="query">',
@@ -928,14 +1293,17 @@ function show(next) {
   ws.innerHTML = "";
   $("#player").innerHTML = "";
   if (page === "speech") speech();
-  else if (page === "design") design();
+  else if (page === "design") creationPage();
   else if (page === "settings") settings();
+  else if (page === "models") modelsPage();
   else {
     collection();
-    $("#query").oninput = (e) => collection(e.target.value);
+    if (page === "history")
+      $("#query").oninput = (e) => collection(e.target.value);
   }
   if ($("#addLine")) $("#addLine").title = keyFor("line");
   if ($("#controls")) samplingPanel();
+  if (page === "speech") setupSide();
   goState();
   player();
 }
@@ -954,10 +1322,11 @@ api("data")
 function translateNavigation() {
   document.documentElement.lang = locale;
   const titles = [
-    tr("Текст в речь", "Text to speech"),
+    tr("Озвучка", "Text to speech"),
     tr("Создать голос", "Create voice"),
     tr("Мои голоса", "Voices"),
     tr("История", "History"),
+    tr("Модели", "Models"),
     tr("Настройки", "Settings"),
   ];
   $$("nav button").forEach(
@@ -967,6 +1336,7 @@ function translateNavigation() {
 function changeLanguage() {
   const oldDemo = demo;
   locale = language();
+  if (modelInfo) updateModel(modelInfo);
   groups = tr(russianGroups, englishGroups);
   samples = tr(russianSamples, englishSamples);
   demo = tr(russianDemo, englishDemo);
@@ -1004,7 +1374,7 @@ function settings() {
   const row = document.createElement("label");
   row.innerHTML =
     tr("Модель", "Model") +
-    '<button id="modelChoice">Drama 3 · ' +
+    '<button id="modelChoice">' +
     tr("Выбрать", "Choose") +
     "</button>";
   row.querySelector("button").onclick = () => openModels();
