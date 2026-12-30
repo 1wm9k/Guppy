@@ -17,9 +17,7 @@ const voiceGroups = {
 };
 const voiceGroup = (v) => (v.builtin ? v.source : "fish");
 const sourceLabel = (v) => sourceNames()[originOf(v)];
-const builtinStars = new Set(
-  JSON.parse(localStorage.guppyBuiltinStars || "[]"),
-);
+const builtinStars = new Set(storage.data.settings.guppyBuiltinStars || []);
 const speakerInfo = {
   voice_1: ["ru", true, 276],
   voice_2: ["ru", false, 185],
@@ -95,7 +93,7 @@ async function toggleVoiceStar(id, btn) {
     if (stock(id)) {
       if (builtinStars.has(id)) builtinStars.delete(id);
       else builtinStars.add(id);
-      localStorage.guppyBuiltinStars = JSON.stringify([...builtinStars]);
+      storage.set("guppyBuiltinStars", [...builtinStars]);
     } else {
       const v = get(id);
       Object.assign(v, await api("manage", { id, favorite: !v.favorite }));
@@ -152,12 +150,12 @@ function library(q) {
   ws.innerHTML = `<div class="voiceShelf"><div class="shelfTools row">
  ${segments({ all: tr("Все", "All"), mine: tr("Мои", "Mine"), stock: tr("Встроенные", "Built-in"), fav: tr("Избранное", "Favorites") }, scope, "switchScope")}
  <span class="grow"></span><label class="search" id="voiceSearch">${icon("search")}</label>
- <select id="voiceOrigin" aria-label="${tr("Модели", "Models")}"><option value="all">${tr("Все модели", "All models")}</option>${Object.keys(
+ <label class="originFilter">${icon("filter")}<select id="voiceOrigin" aria-label="${tr("Модели", "Models")}"><option value="all">${tr("Все модели", "All models")}</option>${Object.keys(
    names,
  )
    .filter((k) => all.some((v) => voiceGroup(v) === k) || groupFilter === k)
    .map((k) => `<option value="${k}">${names[k]}</option>`)
-   .join("")}</select>
+   .join("")}</select></label>
  <button id="folderMenu" title="${tr("Папки", "Folders")}" onclick="folderMenu()">${icon("folder-cog")}</button></div>
  ${folder !== "all" ? `<button class="folderChip" onclick="filterFolder('all')">${icon("folder")}${esc(folders.names.find((f) => f.id === folder)?.name)}${icon("x")}</button>` : ""}
  <div id="voiceGroups"></div></div>`;
@@ -304,7 +302,7 @@ function drawChoices() {
   const row = (v) =>
     `<div class="row pickVoice"><button class="select" onclick="choose('${v.id}')">
       ${avatar(v.id)}<span>${esc(v.name)}${v.builtin ? `<small>${esc(speakerLabel(v.id))}</small>` : ""}</span>${v.id === id ? icon("check") : ""}</button>
-      ${v.id ? star(v) + `<button class="audition" title="${tr("Слушать / пауза", "Play / pause")}" onclick="audition(this,'${v.id}')">${icon("play")}</button>` : ""}</div>`;
+      ${v.id ? star(v) + `<button class="audition" title="${tr("Воспроизвести / пауза", "Play / pause")}" onclick="audition(this,'${v.id}')">${icon("play")}</button>` : ""}</div>`;
   $("#choices").innerHTML =
     (!q && usesCues()
       ? row({ id: "", name: tr("Голос модели", "Model voice") })
@@ -401,14 +399,16 @@ function setupSide() {
   pane.append(cues);
   pane.insertAdjacentHTML(
     "afterbegin",
-    `<div class="row taskHead">${modelField("speech")}<button class="close" onclick="this.closest('aside').classList.remove('pop')">${icon("x")}</button></div><div class="segments" id="sideTabs"><button id="cueTab" onclick="sideView('tags')">${tr("Аудиотеги", "Voice cues")}</button></div>`,
+    `<div class="row taskHead">${modelField("speech")}<button id="tagToggle" onclick="panel('hideTags')">${icon("panel-right")}</button><button class="close" onclick="this.closest('aside').classList.remove('pop')">${icon("x")}</button></div><div class="segments" id="sideTabs"><button id="cueTab" onclick="sideView('tags')">${tr("Аудиотеги", "Audio tags")}</button></div>`,
   );
+  positionTagToggle();
   $("#sideTabs").append($("#controls"));
   pane.append($("#sampling"));
   $("#controls").onclick = () => sideView("params");
   $("#mobileTags").onclick = () => sideView(!usesCues() ? "params" : sideTab);
   $("#mobileTags").innerHTML =
-    icon("sliders-horizontal") + tr("Модель", "Model");
+    icon("sliders-horizontal") +
+    (usesCues() ? tr("Модель и теги", "Model & tags") : tr("Модель", "Model"));
   sideView(sideTab, false);
 }
 function creationPage() {

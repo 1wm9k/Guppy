@@ -8,7 +8,7 @@
     <script>
       const systemTheme = matchMedia("(prefers-color-scheme: dark)");
       function applyTheme() {
-        const mode = localStorage.theme || "auto";
+        const mode = window.guppyTheme || "auto";
         document.documentElement.dataset.theme =
           mode === "auto" ? (systemTheme.matches ? "dark" : "light") : mode;
       }
@@ -18,25 +18,23 @@
     <title>Guppy</title>
     <link rel="stylesheet" href="/style.css" />
     <script src="/icons.js"></script>
-    <script defer src="/tags.js"></script>
-    <script defer src="/performance.js"></script>
-    <script defer src="/studio.js"></script>
-    <script defer src="/dialogue.js"></script>
-    <script defer src="/voices.js"></script>
-    <script defer src="/ui.js"></script>
-    <script defer src="/catalog.js"></script>
-    <script defer src="/models.js"></script>
+    <script defer src="/storage.js"></script>
   </head>
   <body>
     <nav>
-      <strong
-        ><img
-          src="/guppy-icon.svg"
-          width="39"
-          height="26"
-          alt=""
-        />Guppy</strong
-      >
+      <div class="brandRow">
+        <strong
+          ><img
+            src="/guppy-icon.svg"
+            width="39"
+            height="26"
+            alt=""
+          />Guppy</strong
+        >
+        <button id="navToggle" onclick="panel('compactNav')">
+          <i data-lucide="panel-left"></i>
+        </button>
+      </div>
       <button data-page="speech">
         <i data-lucide="audio-lines"></i>Текст в речь
       </button>
@@ -44,7 +42,7 @@
         <i data-lucide="wand-sparkles"></i>Создать голос
       </button>
       <button data-page="library">
-        <i data-lucide="library"></i>Мои голоса<span id="total"></span>
+        <i data-lucide="library"></i>Голоса<span id="total"></span>
       </button>
       <button data-page="history"><i data-lucide="history"></i>История</button>
       <button data-page="models"><i data-lucide="boxes"></i>Модели</button>

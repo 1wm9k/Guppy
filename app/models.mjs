@@ -1,3 +1,4 @@
+import { database } from "./database.mjs";
 import os from "node:os";
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -132,9 +133,14 @@ export function identify(file) {
   }
 }
 
-export function manager(root, base, model, warm = () => {}) {
-  const config = path.join(root, "model.json"),
-    external = !!process.env.DRAMA_URL;
+export function manager(
+  root,
+  base,
+  model,
+  warm = () => {},
+  store = database(root),
+) {
+  const external = !!process.env.DRAMA_URL;
   const state = {
     phase: "select",
     dir: path.resolve("models"),
@@ -145,7 +151,7 @@ export function manager(root, base, model, warm = () => {}) {
     items: [],
     family: "fish_drama3",
     tuning: { ...defaults },
-    auto: true,
+    auto: false,
     idle: 0,
     backend: "auto",
   };
@@ -160,21 +166,17 @@ export function manager(root, base, model, warm = () => {}) {
   const current = () => state.items.find((i) => i.file === state.file);
   function save() {
     const { file, dir, pending, tuning, items, auto, idle, backend } = state;
-    fs.writeFileSync(
-      config + ".tmp",
-      JSON.stringify({
-        version: 3,
-        file,
-        dir,
-        pending,
-        tuning,
-        items,
-        auto,
-        idle,
-        backend,
-      }),
-    );
-    fs.renameSync(config + ".tmp", config);
+    store.config("model", {
+      version: 4,
+      file,
+      dir,
+      pending,
+      tuning,
+      items,
+      auto,
+      idle,
+      backend,
+    });
   }
   function add(file, owned = false) {
     const meta = identify(fs.realpathSync(file));
@@ -386,16 +388,14 @@ export function manager(root, base, model, warm = () => {}) {
       return;
     }
     try {
-      let saved = {};
-      if (fs.existsSync(config)) {
-        saved = JSON.parse(fs.readFileSync(config));
-        if (!saved.version && !fs.existsSync(config + ".v1.bak"))
-          fs.copyFileSync(config, config + ".v1.bak");
+      const saved = store.config("model") || {};
+      if (Object.keys(saved).length) {
         state.dir = saved.dir || state.dir;
         state.items = saved.items || [];
         state.items.forEach(warm);
         state.pending = saved.pending;
-        state.auto = saved.auto ?? true;
+        // Older versions persisted true even when the user never opted in.
+        state.auto = saved.version >= 4 && saved.auto === true;
         state.idle = saved.idle || 0;
         state.backend = saved.backend || "auto";
       }
@@ -453,6 +453,12 @@ export function manager(root, base, model, warm = () => {}) {
   }
   async function action(b, busy, stageVoices) {
     if (external) throw Error("DRAMA_URL");
+    if (b.action === "startup") {
+      if (typeof b.auto !== "boolean") throw Error("Invalid settings");
+      state.auto = b.auto;
+      save();
+      return {};
+    }
     if (b.action === "browse") {
       try {
         return { path: await browse(b.folder) };

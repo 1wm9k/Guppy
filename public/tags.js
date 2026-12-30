@@ -152,7 +152,7 @@ const englishSamples = [
 const englishDemo =
   "Every Saturday I get up early, make a cup of coffee and walk down to the river to watch the sunrise. Want to come along?";
 function language() {
-  const choice = localStorage.language;
+  const choice = storage.data.settings.language;
   if (choice === "ru" || choice === "en") return choice;
   return /^ru(-|$)/i.test(navigator.language) ? "ru" : "en";
 }

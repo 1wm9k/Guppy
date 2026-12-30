@@ -11,13 +11,13 @@ function unlockMonitor() {
 }
 async function requestTake(body) {
   if (
-    !modelInfo.tuning?.stream ||
+    !modelInfo?.tuning?.stream ||
     prefs.live === false ||
     !monitor ||
     monitor.state !== "running"
   )
-    return api("render", body);
-  const response = await fetch("/api/render", {
+    return api("job-take", body);
+  const response = await fetch("/api/job-take", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, live: true }),
@@ -101,7 +101,31 @@ async function performanceSettings() {
     const s = await api("status"),
       g = s.gpu || {},
       p = s.tuning;
-    if (!p || !el.isConnected) return;
+    if (!el.isConnected) return;
+    if (!s.external) {
+      const row = document.createElement("label");
+      row.innerHTML =
+        tr(
+          "Загружать последнюю модель при запуске",
+          "Load last model on startup",
+        ) + '<input type="checkbox" id="loadOnStartup">';
+      const toggle = row.querySelector("input");
+      toggle.checked = s.auto;
+      toggle.onchange = async () => {
+        toggle.disabled = true;
+        try {
+          await api("model", { action: "startup", auto: toggle.checked });
+          if (modelInfo) modelInfo.auto = toggle.checked;
+        } catch (e) {
+          toggle.checked = !toggle.checked;
+          notify(e.message);
+        } finally {
+          toggle.disabled = false;
+        }
+      };
+      el.before(row);
+    }
+    if (!p) return;
     el.innerHTML = "<h2>" + tr("Производительность", "Performance") + "</h2>";
     if (!s.external && s.family !== "fish_drama3") {
       el.innerHTML += `<label>${tr("Потоки CPU", "CPU threads")}<input type="number" id="cpuCount" min="1" max="128" value="${p.threads}"></label><button class="primary" id="cpuSave">${tr("Применить и перезагрузить", "Apply and reload")}</button>`;

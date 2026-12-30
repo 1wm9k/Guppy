@@ -13,6 +13,7 @@
   box-sizing: border-box;
 }
 :root {
+  --header-height: 76px;
   --ink: #25242b;
   --muted: #787782;
   --line: #ebeaf0;
@@ -89,7 +90,7 @@ nav {
 nav strong {
   font-size: 19px;
   letter-spacing: -0.7px;
-  height: 76px;
+  height: var(--header-height);
   padding-left: 9px;
   margin-bottom: 12px;
   gap: 11px;
@@ -135,7 +136,7 @@ main {
   padding: 0 16px 16px 0;
 }
 header {
-  height: 76px;
+  height: var(--header-height);
   justify-content: space-between;
   padding: 0 7px;
   flex-shrink: 0;
@@ -1310,10 +1311,12 @@ input[type="checkbox"]:disabled {
   width: 32px;
   height: 32px;
 }
-@media (max-width: 1250px) {
+@media (max-width: 850px) {
   main > header h1 {
     display: none;
   }
+}
+@media (max-width: 1250px) {
   #queueBadge span {
     display: none;
   }
@@ -2362,7 +2365,7 @@ aside #controls span {
   .voiceGroup > .row {
     gap: 5px;
   }
-  #voiceOrigin {
+  .originFilter {
     max-width: 40%;
   }
   #mobileTags {
@@ -2575,4 +2578,192 @@ dialog .inlineNotice {
   font-size: 13px;
   margin: 10px 0;
   color: var(--secondary);
+}
+
+.originFilter {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.originFilter svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+  color: var(--muted);
+  width: 15px;
+}
+.originFilter #voiceOrigin {
+  padding-left: 32px;
+}
+#montageAction {
+  text-align: left;
+  line-height: 1.35;
+}
+#montageAction small {
+  display: block;
+  color: inherit;
+  font-size: 11px;
+  opacity: 0.82;
+}
+#go:has(#montageAction small) {
+  padding-block: 6px;
+}
+.bar:has(#montageAction) {
+  flex-wrap: wrap;
+}
+.takeHeading {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.history .card > .row > button {
+  flex-shrink: 0;
+}
+.takeInfo {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.takeInfo summary {
+  cursor: pointer;
+}
+.takeInfo small {
+  display: block;
+  margin-top: 6px;
+}
+#backupPath {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-bottom: 20px;
+}
+#prefData p {
+  line-height: 1.55;
+}
+.compactModel {
+  display: none;
+}
+@media (max-width: 850px) {
+  #modelState:has(.compactModel) {
+    max-width: 42vw;
+    font-size: 11px;
+    gap: 4px;
+  }
+  #modelState:has(.compactModel) span {
+    display: none;
+  }
+  .compactModel {
+    display: block;
+    font-weight: 600;
+    white-space: normal;
+    line-height: 1.2;
+  }
+}
+
+#projectBar:empty,
+#moreHistory[hidden] {
+  display: none;
+}
+@media (min-width: 851px) {
+  .brandRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 0 0 var(--header-height);
+    margin-bottom: -5px;
+  }
+  .brandRow strong,
+  main > header h1 {
+    font-size: 17px;
+    line-height: 24px;
+  }
+  .brandRow strong {
+    height: auto;
+    margin: 0;
+  }
+  #navToggle {
+    padding: 8px;
+  }
+  nav #projectBar {
+    margin-bottom: 6px;
+  }
+  nav #projectBar #navToggle {
+    flex: none;
+  }
+  nav #projectBar:has(#navToggle) #projectName svg:first-child {
+    display: none;
+  }
+  nav #projectName {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px;
+    gap: 8px;
+  }
+  #projectName span {
+    flex: 1;
+    max-width: none;
+    text-align: left;
+  }
+  #projectName svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+  }
+  .compactNav nav strong,
+  .compactNav #projectName span,
+  .compactNav #projectName svg:last-child {
+    display: none;
+  }
+  .compactNav .brandRow {
+    justify-content: center;
+  }
+  .compactNav #projectName {
+    justify-content: center;
+  }
+  .taskHead {
+    position: relative;
+  }
+  .taskHead #tagToggle {
+    position: absolute;
+    right: 0;
+    top: -6px;
+  }
+  #tagToggle svg,
+  #navToggle svg.lucide {
+    width: 16px;
+    height: 16px;
+  }
+  #actions #tagToggle {
+    order: 1;
+  }
+  body[data-page="speech"]:not(.hideTags) #modelState[data-phase="idle"],
+  body[data-page="design"] #modelState[data-phase="idle"] {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .brandRow,
+  #projectName svg:first-child {
+    display: none;
+  }
+}
+#historyScroll {
+  padding-top: 0;
+}
+.historySearch {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 2;
+  padding: 20px 0 14px;
+}
+.historySearch input {
+  width: 100%;
+  min-width: 0;
+}
+.historySearch .search:focus-within {
+  box-shadow: 0 0 0 1px var(--secondary);
+}
+#moreHistory {
+  margin: 8px auto;
 }

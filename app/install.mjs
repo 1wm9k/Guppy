@@ -63,8 +63,7 @@ export async function unpack(file, dir, signal) {
   }
   await run("tar", ["-xf", file, "-C", dir], opts);
 }
-export function installer(root, models) {
-  const config = join(root, "runtime.json");
+export function installer(root, models, store, installed) {
   const state = {
     dir: path.resolve("runtime"),
     backend: cfg.backend,
@@ -73,9 +72,7 @@ export function installer(root, models) {
     items: [],
     error: "",
   };
-  try {
-    state.dir = JSON.parse(fs.readFileSync(config)).dir || state.dir;
-  } catch {}
+  state.dir = store.config("runtime")?.dir || state.dir;
   const groups = [
     ["ffmpeg"],
     Object.keys(cfg.components).filter((k) => k !== "ffmpeg"),
@@ -193,11 +190,11 @@ export function installer(root, models) {
         fs.rmSync(tmp, { recursive: true, force: true });
       }
     }
-    fs.writeFileSync(config + ".tmp", JSON.stringify({ dir }));
-    fs.renameSync(config + ".tmp", config);
+    store.config("runtime", { dir });
     activate();
     if (!state.ready) throw Error("Incomplete installation");
     await models.init();
+    installed?.();
   }
   return {
     state,

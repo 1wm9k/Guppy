@@ -6,7 +6,7 @@ dest = root / "dist/Guppy-x64.zip"
 dest.parent.mkdir(exist_ok=True)
 files = ["START.bat", "start.sh", "README.md"]
 files.extend("app/" + name for name in (
-    "bootstrap.ps1", "install.mjs", "dependencies.json", "server.mjs",
+    "bootstrap.ps1", "install.mjs", "dependencies.json", "server.mjs", "database.mjs", "queue.mjs",
     "models.mjs", "performance.mjs", "download.mjs", "catalog.json",
     "catalog.mjs", "previews.mjs", "previews.json", "package.json",
     "package-lock.json", "node_modules/lucide/dist/umd/lucide.min.js",
@@ -30,7 +30,7 @@ with zipfile.ZipFile(dest, "w") as archive:
         if name == "README.md":
             content = content.replace(
                 b"(public/demo.gif)",
-                b"(https://raw.githubusercontent.com/1wm9k/Guppy/v1.4.0/demo.gif)",
+                b"(https://raw.githubusercontent.com/1wm9k/Guppy/v1.4.1/public/demo.gif)",
             )
         if name.endswith(".sh"):
             content = content.replace(b"\r\n", b"\n")

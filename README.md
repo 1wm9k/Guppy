@@ -11,7 +11,9 @@ Guppy is a local speech editor for **Fish Audio Drama 3, S2 Pro, Qwen3-TTS and G
 
 Design a voice from a description, clone one from a recording or audition built-in speakers. Write a dialogue, compare takes line by line and export the whole scene or individual clips. Once the runtime and weights are installed, you can synthesize and edit offline.
 
-![Writing a two-speaker dialogue with voice cues in Guppy](public/demo.gif)
+![Writing a two-speaker dialogue with audio tags in Guppy](public/demo.gif)
+
+**Upgrading to v1.4.1?** [Read the migration steps](#updating-an-existing-installation) before clearing browser data. Guppy now stores your work in a local SQLite database. The last model loads on demand by default.
 
 ## Quick start
 
@@ -31,24 +33,26 @@ One ZIP works on both platforms. It includes the editor, local server and launch
 3. Open **Models** to import an audio.cpp GGUF or pick a model and download folder from **Catalog**. On Linux, use Zenity or KDialog for native file dialogs, or paste an absolute path.
 4. Type a line and press **Ctrl+Enter**. Guppy waits for the model to load. While it generates, the same button adds your next script to the queue.
 
-Keep the tab open until the queue finishes. Closing the tab leaves the model loaded but discards pending jobs. Press **Ctrl+C** in the launcher terminal to stop Guppy and its managed server.
+Once the server accepts a job, you can close the tab. Guppy keeps rendering while the launcher is running. Reopen the editor to see progress and completed takes. After a server restart, Guppy tries to resume unfinished jobs from the first uncommitted take using the same model. Press **Ctrl+C** in the launcher terminal to stop Guppy and its managed server.
 
 ### Updating an existing installation
 
 Stop Guppy and back up `data/`. Copy the **contents** of the new `Guppy/` folder into your existing installation, replacing matching files. Keep `runtime/`, `data/`, any custom component folder and all model files. Guppy reuses compatible components and the saved model path.
 
-Open the same address in the same browser profile to keep your workspaces and preferences. Switching between `localhost` and `127.0.0.1` changes which browser storage is visible.
+**Upgrading to 1.4.1.** Start Guppy and visit the exact address you used before, including the port, in the same browser profile. For example, `localhost` and `127.0.0.1` have separate browser storage. Repeat this once for each profile or address that holds workspaces.
+
+Guppy imports the old JSON metadata on startup and reads legacy workspaces and preferences when you open the editor. It leaves the original files and browser keys untouched. The first import establishes the preferences. Subsequent profiles add missing workspaces, presets, tags and favorites. A conflicting workspace is kept as a separate copy. After migration, all browsers connected to this installation use the same library and workspaces. Avoid editing the same workspace in two tabs at once. If a save conflicts, download your edits from the warning before refreshing.
 
 ## Choosing a model
 
-For a quick test in Russian, try **GigaEdge F16** (208 MB). For multilingual built-in speakers, choose **Qwen3-TTS CustomVoice**. For expressive dialogue with inline cues, use **[Drama 3](https://huggingface.co/fishaudio/drama-3)** or **S2 Pro**.
+For a quick test in Russian, try **GigaEdge F16** (208 MB). For multilingual built-in speakers, choose **Qwen3-TTS CustomVoice**. For expressive dialogue with inline audio tags, use **[Drama 3](https://huggingface.co/fishaudio/drama-3)** or **S2 Pro**.
 
-Use the model selector in the editor sidebar or the Models page to switch or unload models. Guppy keeps one active model. The next generation reloads an idle model. **Models → Settings** controls startup loading, idle timeout, backend and download directory. Memory bars show system totals, including other applications. VRAM is available with NVIDIA telemetry. You can listen to saved takes without loading a model.
+Use the model selector in the editor sidebar or the Models page to switch or unload models. Guppy keeps one active model. By default, the last model stays unloaded until you generate speech or load it manually. To preload it, enable **Settings → Model & performance → Load last model on startup**. Upgrading from 1.4.0 resets this preference to off once. Resuming an unfinished generation also loads its model. **Models → Settings** controls the same preference, idle timeout, backend and download directory. Memory bars show system totals, including other applications. VRAM is available with NVIDIA telemetry. You can listen to saved takes without loading a model.
 
 | Model | Packages | Editor |
 | --- | --- | --- |
-| Drama 3 | Q2_K, Q3_K_S, Q4_K_S | Voice references, prompt-based design, cues, dialogue, optional streaming |
-| [S2 Pro](https://huggingface.co/audio-cpp/audio.cpp-gguf) | Q8_0 (6.32 GB), BF16 (10.23 GB) | Voice references, cues and dialogue, offline |
+| Drama 3 | Q2_K, Q3_K_S, Q4_K_S | Voice references, prompt-based design, audio tags, dialogue, optional streaming |
+| [S2 Pro](https://huggingface.co/audio-cpp/audio.cpp-gguf) | Q8_0 (6.32 GB), BF16 (10.23 GB) | Voice references, audio tags and dialogue, offline |
 | [GigaEdge TTS](https://huggingface.co/amx-community/GigaEdge-TTS-GGUF) | F16 (208 MB), F32 (306 MB) | Russian with two built-in voices, speed, gain, variation and sentence pauses, offline |
 | [Qwen3-TTS Base](https://huggingface.co/audio-cpp/audio.cpp-gguf) | 0.6B and 1.7B Q8_0 (1.99 and 2.70 GB) | Choose a recording and transcript for each speaker |
 | Qwen3-TTS CustomVoice | 1.7B Q8_0 (2.82 GB) | Nine speakers and a style instruction per line |
@@ -56,22 +60,24 @@ Use the model selector in the editor sidebar or the Models page to switch or unl
 
 **Models → Catalog** searches a curated index. Filter by language and features, then sort by name, file size, repository updates, downloads or likes. The links point to the actual weight repositories. Hugging Face reports monthly downloads and likes per repository, so models hosted together share those counts. The catalog checks GitHub for additional compatible builds and Hugging Face for statistics when opened. Local copies remain available offline. The editor picker lists installed models only.
 
-Qwen3-TTS supports automatic language selection and ten explicit languages. Guppy renders its lines separately and skips inline Fish cues without changing your script. To reuse a designed voice, save its preview and select the recording in Base or Fish.
+Qwen3-TTS supports automatic language selection and ten explicit languages. Guppy renders its lines separately and skips inline Fish audio tags without changing your script. To reuse a designed voice, save its preview and select the recording in Base or Fish.
 
 Choose an audio.cpp conversion with embedded family metadata. Other GGUF layouts may be incompatible. Downloads are resumable and checked against pinned SHA-256 values.
 
 ### Removing a model
 
-The trash button lets you remove a model from the list or permanently delete its GGUF. For imported models, disk deletion is off by default. You can also delete saved voices created from this exact model. Guppy skips references used by workspaces in the current browser profile. Check other profiles before deleting shared voices. History, dialogue takes and imported recordings remain on disk.
+The trash button lets you remove a model from the list or permanently delete its GGUF. For imported models, disk deletion is off by default. You can also delete saved voices created from this exact model. Guppy protects voices used in saved workspaces during model removal. Import all old browser profiles before deleting shared voices. History, dialogue takes and imported recordings remain on disk.
 
-Guppy backs up the old settings as `data/model.json.v1.bak` on first migration. Keep the same browser origin for workspaces. Presets are separate per family. Dialogue editing can mix takes from different models. A model change flags old selections as outdated without removing them.
+Presets are separate per family. Dialogue editing can mix takes from different models. A model change flags old selections as outdated without removing them.
 
 ### Voices and navigation
 
 - **Create voice → Voice design** uses Drama 3 or Qwen3-TTS VoiceDesign. **Cloning** accepts WAV and an exact transcript. With Drama 3, S2 Pro or Qwen3-TTS Base selected, try a short synthesis before saving the reference. The temporary preview stays out of History.
 - **Voices** groups voices by compatibility. Drama 3, S2 Pro and Qwen3-TTS Base share one library of recordings. Filter by model group, folder, favorites or built-in voices. GigaEdge has two built-in voices and Qwen3-TTS CustomVoice has nine. Guppy caches their MP3 previews under `data/previews/` when the corresponding weights are installed. Source checkouts use local MP3s. Portable builds download previews from the Guppy GitHub repository and check their SHA-256. Playback retries missing previews when online.
 - New recordings saved from takes retain the originating model, quantization when known, seed and synthesis settings. Guppy tries to match older references to local takes. You can label unmatched recordings in the voice editor.
-- **Text to speech** keeps cues and parameters on the right. **Edit dialogue** stays above the script. Use the sidebar button on narrow screens.
+- **Text to speech** keeps audio tags and parameters on the right. **Edit dialogue** stays above the script. Use the sidebar button on narrow screens.
+- **History** shows 12 recordings at a time and loads more as you scroll. Search across all recordings by workspace, text or voice. New dialogue recordings show the workspace, line number and take number. Expand the details to see the seed.
+- Refreshing a tab restores its current section, including the selected Settings, Models or Create voice tab.
 
 ### Drama 3
 
@@ -99,12 +105,12 @@ Open **Settings → Model & performance** to change CPU threads, expert placemen
 
 ## Recording a scene
 
-1. **Create a voice.** Describe the voice and generate a sample, or import a reference WAV with its transcript. Before saving, check that the transcript matches what you hear. You can also save a generated take as a voice.
-2. **Assign speakers.** Choose a library voice for each dialogue block. **Alt+Enter** adds a speaker. Fish models support up to 16 distinct voices. By default on Fish, each change of speaker starts a separate synthesis request with only that speaker’s reference. Guppy joins the turns into one take. This limits voice blending but resets conversational context at each speaker change. Switch **Parameters → Single pass** on for shared context across the entire dialogue, with a higher risk of voice blending.
-3. **Direct the performance.** With Drama 3 or S2 Pro, type `/` at the beginning of a word, search by mood or synonym, and press Enter. Star frequently used tags or create a named cue such as `[trying not to laugh]`. Custom cues insert editable instructions into the script. The model may interpret them differently on each take. When you switch to Qwen3-TTS or GigaEdge, Guppy highlights unsupported cues in red and omits them from synthesis while preserving the original text.
-4. **Organize scripts.** Click the workspace name to create, rename or switch projects. Each keeps its own text, voice assignments, sampling parameters, seed and selected takes. Your old draft becomes the first workspace. Drag a grip or focus it and press **Alt+↑/↓** to move a line. Collapse the panels from the header.
-5. **Generate and compare.** Press **Ctrl+Enter** to generate 1–8 takes. Stop after the current take or let the batch finish. Reloading the page interrupts the queue. Completed takes remain in History. Each queued task uses a snapshot of the workspace at submission. You can edit other lines and queue more tasks in this tab. The queue badge shows progress and failures.
-6. **Listen.** Click a waveform to seek. Switch takes during playback to compare from the same time. **Another take** keeps the original script and sampling settings and requests a fresh seed. Export and voice saving use the selected take.
+1. **Create a voice.** Voice design remembers its own take count and starts with one preview. Describe the voice and generate a sample, or import a reference WAV with its transcript. Before saving, check that the transcript matches what you hear. You can also save a generated take as a voice.
+2. **Assign speakers.** Choose a library voice for each dialogue block. **Alt+Enter** adds a line. Fish models support up to 16 distinct voices. By default on Fish, each change of speaker starts a separate synthesis request with only that speaker’s reference. Guppy joins the turns into one take. This limits voice blending but resets conversational context at each speaker change. Switch **Parameters → Single pass** on for shared context across the entire dialogue, with a higher risk of voice blending.
+3. **Direct the performance.** With Drama 3 or S2 Pro, type `/` at the beginning of a word, search by mood or synonym, and press Enter. Star frequently used tags or create a named tag such as `[trying not to laugh]`. Custom tags insert editable instructions into the script. The model may interpret them differently on each take. When you switch to Qwen3-TTS or GigaEdge, Guppy highlights unsupported tags in red and omits them from synthesis while preserving the original text.
+4. **Organize scripts.** Click the workspace name to create, rename or switch workspaces. Each keeps its own text, voice assignments, sampling parameters, seed and selected takes. Your old draft becomes the first workspace. Drag a grip or focus it and press **Alt+↑/↓** to move a line. On desktop, the workspace selector sits below the Guppy logo. Each panel has its own collapse button.
+5. **Generate and compare.** Press **Ctrl+Enter** to generate 1–8 takes. Stop after the current take or let the batch finish. Reloading the page reconnects to the server queue. Completed takes remain in History. Each queued task uses a snapshot of the workspace at submission. You can edit other lines and queue more tasks in this tab. The queue badge shows progress and failures.
+6. **Listen.** Click a waveform to seek. **Alt+Space** toggles playback, including in History and the dialogue editor. Switch takes during playback to compare from the same time. **Another take** keeps the original script and sampling settings and requests a fresh seed. Export and voice saving use the selected take.
 7. **Edit dialogue.** Toggle **Edit dialogue** above the script for independent line recordings. Check lines and press **Ctrl+Enter** to render just those lines, or leave all unchecked to render every nonempty line. The waveform button beside a speaker renders that line. Click the take number to audition and choose a version. Pin the selection to keep it through regeneration. Changing text or voice marks older audio as outdated. The choice, pin and pause follow the line when reordered.
 8. **Mix and export.** Set pauses after lines in milliseconds (0–10,000). **Play all** joins the chosen recordings without another model call. **Export** produces one file with pauses or a ZIP of numbered clips without pauses, in WAV, MP3 or FLAC. Outdated selections are included with a warning. Turn off **Edit dialogue** to resume Stitch or Single pass. Edit mode belongs to the workspace.
 9. **Organize voices.** Use the star, folder selector and card menu to organize references. Deleting a folder keeps its voices. Removing a voice deletes its WAV and requires a replacement in any affected dialogue.
@@ -118,18 +124,20 @@ Leave the seed blank for random takes. With a fixed seed, each subsequent take i
 
 ### Preferences and backups
 
-Settings include theme, interface language, autoplay, export defaults and keyboard shortcuts. Some shortcuts are reserved by the browser or operating system. The default theme follows the system. The interface uses Russian for Russian browser locales and English otherwise. Changing the interface language leaves your script unchanged.
+Use **Back** or **Esc** to leave Settings. **Ctrl+K** opens tag search on supported models. Settings include theme, interface language, autoplay, export defaults and keyboard shortcuts. Some shortcuts are reserved by the browser or operating system. The default theme follows the system. The interface uses Russian for Russian browser locales and English otherwise. Changing the interface language leaves your script unchanged.
 
 | Location | Contents |
 | --- | --- |
-| `data/voices/` | Reference WAV files and voice metadata |
-| `data/takes/` | Generated WAV files and take metadata |
-| `data/model.json` | Installed model paths, download preferences and engine settings |
+| `data/guppy.db` | SQLite database with workspaces, dialogue edits, take and voice metadata, settings, presets, tags, favorites, model and runtime paths, and jobs |
+| `data/voices/` | Reference WAV files |
+| `data/takes/` | Generated WAV files |
 | `data/previews/` | Cached built-in speaker samples |
-| `data/runtime.json` | Custom component location after installation |
-| Browser local storage | Workspaces, voice folders, presets, favorite and custom tags, shortcuts and preferences |
+| `data/backups/` | Automatic database snapshots during migration and manual backups |
+| Browser local storage | Playback volume, collapsed panels, migration marker and untouched legacy data |
 
-History is retained until you remove it. Back up the entire `data/` folder to preserve your library and takes. Browser preferences and drafts are separate and tied to the browser profile and site address.
+**Backup.** When the queue is idle, choose **Settings → Data → Create backup**. A completed folder includes `guppy.db`, `voices/`, `takes/` and `complete.txt`. Copy it to another drive for safekeeping. Automatic migration snapshots contain only the database. Model weights and runtime files remain separate. Paths to those files may need updating if you move the installation.
+
+**Restore.** Stop Guppy. Keep a copy of the existing data directory, then place the backed-up database and both WAV folders in a fresh `data/` directory and start Guppy. Never mix a restored database with old `-wal` or `-shm` files.
 
 ## Running and packaging from source
 

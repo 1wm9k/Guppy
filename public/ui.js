@@ -10,7 +10,7 @@ const icon = (n) => '<i data-lucide="' + n + '"></i>',
   icons = () => lucide.createIcons();
 const ws = $("#workspace"),
   dlg = $("dialog");
-let { lines, desc, script, seed } = JSON.parse(localStorage.draft || "{}");
+let { lines, desc, script, seed } = project;
 lines ??= [{ voice: "", text: "" }];
 desc ??= "";
 script ??= demo;
@@ -285,9 +285,9 @@ function mark(i) {
           )
         : tr(
             sourceNames()[family()] +
-              " не поддерживает пользовательские теги. Эта ремарка будет пропущена.",
+              " не поддерживает пользовательские теги. Этот тег будет пропущен.",
             sourceNames()[family()] +
-              " does not support custom tags. This cue will be skipped.",
+              " does not support custom tags. This tag will be skipped.",
           );
       html.push(
         `<mark class="skippedCue" data-hint="${esc(hint)}">${tag}</mark>`,
@@ -305,7 +305,7 @@ function mark(i) {
       "aria-description",
       tr(
         sourceNames()[family()] + " пропустит теги при озвучке",
-        sourceNames()[family()] + " skips cues during synthesis",
+        sourceNames()[family()] + " skips audio tags during synthesis",
       ),
     );
   else a.removeAttribute("aria-description");
@@ -355,11 +355,11 @@ function turns() {
         (lines.length > 1 || project.editing
           ? tr(
               '<button title="Озвучить реплику" onclick="generate(',
-              '<button title="Render line" onclick="generate(',
+              '<button title="Generate line" onclick="generate(',
             ) +
             i +
             ')">' +
-            icon(project.editing ? "audio-lines" : "play") +
+            icon("audio-lines") +
             (lines.length > 1
               ? tr(
                   '</button><button title="Удалить реплику" onclick="removeLine(',
@@ -377,8 +377,8 @@ function turns() {
         ) +
         (i + 1) +
         tr(
-          '" placeholder="Введите текст или выберите аудиотег справа…"></textarea></div></div>',
-          '" placeholder="Enter text or choose a cue…"></textarea></div></div>',
+          '" placeholder="Введите текст или выберите аудиотег…"></textarea></div></div>',
+          '" placeholder="Enter text or choose an audio tag…"></textarea></div></div>',
         ),
     )
     .join("");
@@ -467,11 +467,13 @@ function count() {
     tr(" симв.  ·  ~", " chars  ·  ~") +
     seconds +
     tr(" сек.", " sec.") +
-    (seconds >= 40
+    (!project.editing && seconds >= 40
       ? tr(" · Лучше по репликам", " · Render one line at a time")
       : "");
-  $("#count").style.color = seconds >= 40 ? "#ad5919" : "";
+  $("#count").style.color = !project.editing && seconds >= 40 ? "#ad5919" : "";
   $("#examples").hidden = !!n;
+  const action = $("#montageAction");
+  if (action) action.innerHTML = montageLabel();
 }
 function insert(s) {
   const a = $$("#turns textarea")[active];
@@ -531,7 +533,7 @@ function useProfile() {
       : project.modelSampling?.[family()]),
   };
 }
-let sampling = { ...defaults, ...JSON.parse(localStorage.sampling || "{}") };
+let sampling = { ...defaults, ...project.sampling };
 function controlsButton() {
   return (
     '<button id="controls" aria-controls="sampling" aria-expanded="false">' +
@@ -685,9 +687,9 @@ function samplingPanel() {
     };
   }
   const syncPreset = presets(panel, refresh);
-  function refresh() {
+  function refresh(changed = true) {
     syncPreset();
-    persist();
+    if (changed) persist();
     btn.classList.toggle(
       "changed",
       seed !== "" ||
@@ -738,15 +740,16 @@ function samplingPanel() {
     if (!panel.hidden && page === "design")
       panel.scrollIntoView({ block: "nearest" });
   };
-  refresh();
+  refresh(false);
 }
 function speech() {
   ws.innerHTML =
     '<div class="paper"><div id="editBar" class="row"></div><div class="scroll"><div id="turns"></div><button class="outline" onclick="addLine()" id="addLine">' +
     icon("plus") +
+    tr("Добавить реплику", "Add line") +
     tr(
-      'Добавить спикера</button><div id="examples"><small>Начните с примера</small>',
-      'Add speaker</button><div id="examples"><small>Try an example</small>',
+      '</button><div id="examples"><small>Начните с примера</small>',
+      '</button><div id="examples"><small>Try an example</small>',
     ) +
     samples
       .map(
@@ -757,12 +760,12 @@ function speech() {
     icon("tags") +
     tr(
       'Теги</button><span id="count"></span><span class="grow"></span>',
-      'Cues</button><span id="count"></span><span class="grow"></span>',
+      'Tags</button><span id="count"></span><span class="grow"></span>',
     ) +
     controlsButton() +
     tr(
       '<button id="go" class="primary" onclick="generate()"></button></div></div><aside><div class="row"><h2>Аудиотеги</h2><span class="grow"></span><button title="Справка" onclick="help()">',
-      '<button id="go" class="primary" onclick="generate()"></button></div></div><aside><div class="row"><h2>Voice cues</h2><span class="grow"></span><button title="Help" onclick="help()">',
+      '<button id="go" class="primary" onclick="generate()"></button></div></div><aside><div class="row"><h2>Audio tags</h2><span class="grow"></span><button title="Help" onclick="help()">',
     ) +
     icon("circle-help") +
     "</button><button class=\"close\" onclick=\"this.closest('aside').classList.remove('pop')\">" +
@@ -776,7 +779,7 @@ function speech() {
     esc(filter) +
     '"><kbd>/</kbd></label><div id="tabs"></div><div id="tags"></div><button class="outline" onclick="customCue()">' +
     icon("plus") +
-    tr("Своя ремарка</button></aside>", "Custom cue</button></aside>");
+    tr("Свой тег</button></aside>", "Custom tag</button></aside>");
   $("#tabs").innerHTML = [tr("Все", "All"), "★", ...Object.keys(groups)]
     .map((n) => "<button>" + n + "</button>")
     .join("");
@@ -834,10 +837,10 @@ function example(i) {
 }
 function help() {
   modal(
-    tr("Как ставить ремарки", "Using cues"),
+    tr("Как использовать теги", "Using audio tags"),
     tr(
       "<p>Поставьте курсор перед нужным словом и нажмите на тег. Наберите <b>/</b> в начале слова для поиска и Enter для вставки. В тексте сразу видна команда, которая уйдёт модели.</p><p>Для разных ролей назначьте каждой реплике голос из библиотеки. Без референсов личность диктора может меняться.</p><p>Ремарки задают направление. Модель может пропускать их, а длина пауз приблизительна. Длинные сцены лучше делить на дубли примерно до 40 секунд.</p>",
-      " <p>Place the cursor before a word and click a cue. Type <b>/</b> at a word boundary to search, then press Enter. The editor shows the actual prompt sent to the model.</p><p>Assign a library voice to each speaker. Without references, the voice may change.</p><p>The model may skip cues. Pause lengths are approximate. Keep scenes under about 40 seconds per take.</p>",
+      " <p>Place the cursor before a word and click a tag. Type <b>/</b> at a word boundary to search, then press Enter. The editor shows the actual prompt sent to the model.</p><p>Assign a library voice to each speaker. Without references, the voice may change.</p><p>The model may skip cues. Pause lengths are approximate. Keep scenes under about 40 seconds per take.</p>",
     ),
   );
 }
@@ -885,6 +888,40 @@ function design() {
     persist();
   };
 }
+function renderableLines() {
+  return lines.filter(
+    (l) =>
+      speechText(l.text).trim() &&
+      (!project.editing || !selectedLines.size || selectedLines.has(l)),
+  );
+}
+function montageLabel() {
+  const n = renderableLines().length,
+    copies = prefs.count;
+  const ru =
+    n % 10 === 1 && n % 100 !== 11
+      ? "реплику"
+      : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)
+        ? "реплики"
+        : "реплик";
+  return n
+    ? tr(
+        "Озвучить " + n + " " + ru,
+        "Generate " + n + (n === 1 ? " line" : " lines"),
+      ) +
+        (copies > 1
+          ? "<small>" +
+            tr(
+              "по " + copies + (copies < 5 ? " дубля" : " дублей"),
+              copies + " takes each",
+            ) +
+            " · " +
+            tr("всего ", "total ") +
+            n * copies +
+            "</small>"
+          : "")
+    : tr("Озвучить", "Generate");
+}
 function goState() {
   if (!$("#go")) return;
   $("#stopAfter")?.remove();
@@ -896,6 +933,10 @@ function goState() {
     b.disabled = stopAfter;
     b.onclick = () => {
       stopAfter = true;
+      const task = pending()[0];
+      task.submitted
+        .then(() => api("stop", { id: task.id }))
+        .catch((e) => notify(e.message));
       b.disabled = true;
     };
     $("#go").before(b);
@@ -920,13 +961,12 @@ function goState() {
       "</small></span>"
     : icon("audio-lines") +
       (page === "design"
-        ? tr("Создать пробу", "Generate preview")
+        ? tr("Создать пробу", "Generate preview") +
+          (prefs.previewCount > 1 ? " ×" + prefs.previewCount : "")
         : project.editing
-          ? selectedLines.size
-            ? tr("Выбранные", "Selected") + " · " + selectedLines.size
-            : tr("По репликам", "Render lines")
-          : tr("Озвучить", "Generate")) +
-      (prefs.count > 1 ? " ×" + prefs.count : "") +
+          ? '<span id="montageAction">' + montageLabel() + "</span>"
+          : tr("Озвучить", "Generate") +
+            (prefs.count > 1 ? " ×" + prefs.count : "")) +
       " <kbd>" +
       esc(keyFor("generate").replace("Enter", "↵")) +
       "</kbd>";
@@ -939,11 +979,7 @@ async function generate(i) {
     ? [{ voice: "", text: script }]
     : typeof i === "number"
       ? [lines[i]]
-      : lines.filter(
-          (l) =>
-            speechText(l.text).trim() &&
-            (!project.editing || !selectedLines.size || selectedLines.has(l)),
-        );
+      : renderableLines();
   if (designMode && !$("#desc")) return;
   if (designMode && !desc.trim()) {
     $("#desc").focus();
@@ -1011,7 +1047,7 @@ function voiceForm(t, inline) {
           )) +
       tr(
         '<label>Точная расшифровка без ремарок<textarea required maxlength="4000" name="words">',
-        '<label>Exact transcript without cues<textarea required maxlength="4000" name="words">',
+        '<label>Exact transcript without tags<textarea required maxlength="4000" name="words">',
       ) +
       esc(t ? clean(t.lines[0].text) : "") +
       tr(
@@ -1199,63 +1235,169 @@ async function restore(id) {
       apply();
   } else confirmEdit(apply);
 }
+let historyView;
 function collection(q = "") {
   clearWaves(ws);
   const lib = page === "library";
   if (lib) return library(q);
-  const cards = takes
-    .filter((t) => normal(JSON.stringify(t)).includes(normal(q)))
-    .map(
-      (t) =>
-        '<div class="card"><div class="row"><small>' +
-        esc(
-          [sourceNames()[t.family || "fish_drama3"], t.variant]
-            .filter(Boolean)
-            .join(" "),
-        ) +
-        " · " +
-        new Date(t.time).toLocaleString(locale) +
-        " · Seed " +
-        t.seed +
-        " · " +
-        (t.description
-          ? tr("Проба голоса", "Voice preview")
-          : t.lines
-              .map((l) =>
-                esc(
-                  t.family === "gigaedge_tts"
-                    ? builtIn(l.voice)
-                    : qwenSpeakers[l.voice] ||
-                        get(l.voice)?.name ||
-                        tr("Голос модели", "Model voice"),
-                ),
-              )
-              .filter((v, i, a) => a.indexOf(v) === i)
-              .join(", ")) +
-        '</small><span class="grow"></span><button onclick="restore(\'' +
-        t.id +
-        "')\">" +
-        icon("rotate-ccw") +
-        tr("В редактор</button></div><p>", "Open in editor</button></div><p>") +
-        esc(
-          [t.description, ...t.lines.map((l) => l.text)]
-            .filter(Boolean)
-            .join("\n"),
-        ) +
-        "</p>" +
-        audioRow(t) +
-        "</div>",
-    )
-    .join("");
-  ws.innerHTML =
-    '<div class="scroll full"><div class="' +
-    'history">' +
-    (cards || emptyState(q, false)) +
-    "</div></div>";
-  initWaves();
+  const legacy = new Map();
+  for (const p of projects.items) {
+    for (const list of [p.resultList, p.previewList])
+      list?.forEach((id, i) => legacy.set(id, { name: p.name, number: i + 1 }));
+    p.lines?.forEach((l, k) =>
+      l.recordings?.forEach((id, i) =>
+        legacy.set(id, { name: p.name, position: k + 1, number: i + 1 }),
+      ),
+    );
+  }
+  const context = (t) => t.context || legacy.get(t.id) || {};
+  function heading(t) {
+    const { name, position, number } = context(t);
+    return (
+      [
+        name,
+        position && tr("Реплика ", "Line ") + position,
+        number && tr("Дубль ", "Take ") + number,
+      ]
+        .filter(Boolean)
+        .join(" · ") || tr("Запись", "Recording")
+    );
+  }
+  const term = normal(q.trim());
+  const matches = (t) =>
+    !term ||
+    normal(
+      [
+        heading(t),
+        ...t.lines.map(
+          (l) =>
+            get(l.voice)?.name ||
+            qwenSpeakers[l.voice] ||
+            (t.family === "gigaedge_tts" ? builtIn(l.voice) : ""),
+        ),
+        JSON.stringify(t),
+      ].join(" "),
+    ).includes(term);
+  const card = (t) =>
+    `<div class="card"><div class="row"><strong class="takeHeading">${esc(heading(t))}</strong><span class="grow"></span><button onclick="restore('${t.id}')">${icon("rotate-ccw")}${tr("В редактор", "Open in editor")}</button></div><p>` +
+    esc(
+      [t.description, ...t.lines.map((l) => l.text)].filter(Boolean).join("\n"),
+    ) +
+    '</p><details class="takeInfo"><summary>' +
+    new Date(t.time).toLocaleString(locale) +
+    " · " +
+    esc(
+      [sourceNames()[t.family || "fish_drama3"], t.variant]
+        .filter(Boolean)
+        .join(" "),
+    ) +
+    " · " +
+    (t.description
+      ? tr("Проба голоса", "Voice preview")
+      : t.lines
+          .map((l) =>
+            esc(
+              t.family === "gigaedge_tts"
+                ? builtIn(l.voice)
+                : qwenSpeakers[l.voice] ||
+                    get(l.voice)?.name ||
+                    tr("Голос модели", "Model voice"),
+            ),
+          )
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .join(", ")) +
+    "</summary><small>Seed " +
+    esc(String(t.seed ?? "—")) +
+    "</small></details>" +
+    audioRow(t) +
+    "</div>";
+  historyView?.disconnect();
+  const search = $("#query");
+  const hint = tr(
+    "Поиск по пространству, тексту или голосу",
+    "Search history by workspace, text or voice",
+  );
+  search.type = "search";
+  search.placeholder = hint;
+  search.setAttribute("aria-label", hint);
+  let root = $("#historyScroll");
+  if (!root) {
+    ws.innerHTML = `<div id="historyScroll" class="scroll full"><div class="history"><div class="historySearch"><label class="search">${icon("search")}</label></div><div id="historyCards"></div><button id="moreHistory">${tr("Показать ещё", "Show more")}</button></div></div>`;
+    root = $("#historyScroll");
+    $(".historySearch label").append(search);
+  }
+  root.scrollTop = 0;
+  const list = $("#historyCards"),
+    more = $("#moreHistory");
+  list.replaceChildren();
+  const results = term ? takes.filter(matches) : takes.slice();
+  let offset = 0;
+  function next() {
+    if (!root.isConnected || offset >= results.length) return;
+    const batch = results.slice(offset, offset + 12);
+    offset += batch.length;
+    list.insertAdjacentHTML("beforeend", batch.map(card).join(""));
+    more.hidden = offset >= results.length;
+    initWaves();
+    icons();
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting) && historyView?.next === next)
+        next();
+    },
+    { root, rootMargin: "450px 0px" },
+  );
+  more.onclick = next;
+  more.hidden = !results.length;
+  historyView = {
+    next,
+    disconnect: () => observer.disconnect(),
+    prepend(t) {
+      if (!matches(t) || list.querySelector('[data-take="' + t.id + '"]'))
+        return;
+      list.querySelector(".empty")?.remove();
+      list.insertAdjacentHTML("afterbegin", card(t));
+      initWaves();
+      icons();
+    },
+  };
+  if (!results.length) list.innerHTML = emptyState(q, false);
+  else next();
+  observer.observe(more);
   icons();
 }
+// Navigation belongs to this tab, not to the shared workspace.
+const pages = $$("nav [data-page]").map((b) => b.dataset.page);
+let previousPage = "speech";
+function saveNavigation() {
+  sessionStorage.guppyNavigation = JSON.stringify({
+    page,
+    previousPage,
+    settingsSection,
+    creation,
+    modelTab,
+  });
+}
+function restoreNavigation() {
+  let nav;
+  try {
+    nav = JSON.parse(sessionStorage.guppyNavigation || "{}");
+  } catch {
+    return;
+  }
+  if (!pages.includes(nav?.page)) return;
+  page = nav.page;
+  if (pages.includes(nav.previousPage) && nav.previousPage !== "settings")
+    previousPage = nav.previousPage;
+  if (nav.creation === "clone") creation = "clone";
+  if (nav.modelTab === "catalog") modelTab = "catalog";
+  settingsSection = nav.settingsSection || "prefUI";
+}
 function show(next) {
+  historyView?.disconnect();
+  historyView = null;
+  if (next === "settings" && page !== "settings") previousPage = page;
   closeCueTip();
   for (const a of $$(".cloneForm audio"))
     if (a.src) {
@@ -1265,6 +1407,7 @@ function show(next) {
   stopMix();
   clearWaves(document);
   page = next;
+  saveNavigation();
   document.body.dataset.page = page;
   projectBar();
   listener?.pause();
@@ -1312,24 +1455,28 @@ window.onresize = () => $$("#turns textarea").forEach((a, i) => mark(i));
 document.fonts.ready.then(() => window.onresize());
 window.onkeydown = shortcuts;
 translateNavigation();
-api("data")
-  .then((data) => {
-    voices = data.voices;
-    takes = data.takes;
-    loadProject(project);
-  })
-  .catch((e) => notify(e.message));
+function startStudio() {
+  api("data")
+    .then((data) => {
+      restoreNavigation();
+      voices = data.voices;
+      takes = data.takes;
+      loadProject(project, true);
+      resumeQueue();
+    })
+    .catch((e) => notify(e.message));
+}
 function translateNavigation() {
   document.documentElement.lang = locale;
   const titles = [
     tr("Озвучка", "Text to speech"),
     tr("Создать голос", "Create voice"),
-    tr("Мои голоса", "Voices"),
+    tr("Голоса", "Voices"),
     tr("История", "History"),
     tr("Модели", "Models"),
     tr("Настройки", "Settings"),
   ];
-  $$("nav button").forEach(
+  $$("nav [data-page]").forEach(
     (b, i) => (b.firstElementChild.nextSibling.textContent = titles[i]),
   );
 }
@@ -1356,6 +1503,7 @@ function settings() {
     ["prefEngine", tr("Модель и скорость", "Model & performance")],
     ["prefAudio", tr("Звук и экспорт", "Audio & export")],
     ["prefKeys", tr("Горячие клавиши", "Shortcuts")],
+    ["prefData", tr("Данные", "Data")],
   ];
   ws.innerHTML = `<div class="scroll full"><div class="preferences"><div role="group" class="prefNav">${sections.map(([id, label]) => `<button aria-controls="${id}">${label}</button>`).join("")}</div><section id="prefUI"><h2>${tr("Интерфейс", "Interface")}</h2>
  <label>${tr("Тема", "Theme")}<select id="theme">
@@ -1368,7 +1516,48 @@ function settings() {
  <option value="ru">Русский</option>
  <option value="en">English</option>
  </select></label>
- </section><section id="prefEngine"></section></div></div>`;
+ </section><section id="prefEngine"></section><section id="prefData"><h2>${tr("Резервные копии", "Backups")}</h2>
+ <p>${tr("Сохраняются база данных, голоса и записи WAV. Веса моделей и движок в копию не входят.", "Includes the database, voices and WAV recordings. Model weights and runtime files are excluded.")}</p>
+ <p id="backupStatus"></p><small id="backupPath"></small></section></div></div>`;
+  const status = $("#backupStatus"),
+    locationLabel = $("#backupPath");
+  async function refreshBackup() {
+    try {
+      const info = await api("backup-info", {});
+      status.textContent = info.time
+        ? tr("Последняя копия · ", "Last backup · ") +
+          new Date(info.time).toLocaleString(locale)
+        : tr("Копий пока нет", "No backups yet");
+      locationLabel.textContent = info.location || info.directory;
+    } catch (e) {
+      status.textContent = e.message;
+    }
+  }
+  const backupButton = document.createElement("button");
+  backupButton.className = "outline";
+  backupButton.id = "backup";
+  backupButton.textContent = tr("Создать резервную копию", "Create backup");
+  backupButton.onclick = async () => {
+    backupButton.disabled = true;
+    try {
+      await storage.flush();
+      const { path } = await api("backup", {});
+      await refreshBackup();
+      modal(
+        tr("Резервная копия", "Backup"),
+        "<p>" +
+          tr("База и аудиозаписи сохранены в", "Database and audio saved to") +
+          "</p><p style='overflow-wrap:anywhere'>" +
+          esc(path) +
+          "</p>",
+      );
+    } catch (e) {
+      notify(e.message);
+    } finally {
+      backupButton.disabled = false;
+    }
+  };
+  $("#prefData").append(backupButton);
   extraSettings();
   performanceSettings();
   const row = document.createElement("label");
@@ -1382,6 +1571,8 @@ function settings() {
   const buttons = [...document.querySelectorAll(".prefNav button")];
   function selectSection(id) {
     settingsSection = id;
+    saveNavigation();
+    if (id === "prefData") refreshBackup();
     for (const button of buttons) {
       const target = button.getAttribute("aria-controls");
       button.setAttribute("aria-pressed", String(target === id));
@@ -1390,12 +1581,17 @@ function settings() {
   }
   for (const button of buttons)
     button.onclick = () => selectSection(button.getAttribute("aria-controls"));
-  selectSection(settingsSection);
+  selectSection(
+    sections.some(([id]) => id === settingsSection)
+      ? settingsSection
+      : "prefUI",
+  );
   for (const key of ["theme", "language"]) {
     const select = $("#" + key);
-    select.value = localStorage[key] || "auto";
+    select.value = storage.data.settings[key] || "auto";
     select.onchange = () => {
-      localStorage[key] = select.value;
+      storage.set(key, select.value);
+      window.guppyTheme = storage.data.settings.theme;
       if (key === "theme") applyTheme();
       else {
         changeLanguage();

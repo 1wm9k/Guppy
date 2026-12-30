@@ -195,8 +195,8 @@ async function mixDialogue(download = false) {
     initWaves();
     icons();
     await $("#mixWave audio").play();
-  } catch {
-    if (!req.signal.aborted)
+  } catch (error) {
+    if (!req.signal.aborted && error.name !== "AbortError")
       notify(
         tr("Не удалось воспроизвести диалог", "Cannot play this dialogue"),
       );

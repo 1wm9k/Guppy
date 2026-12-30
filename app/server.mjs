@@ -1,3 +1,5 @@
+import { database } from "./database.mjs";
+import { generationQueue } from "./queue.mjs";
 import { crc32 } from "node:zlib";
 import { pcmWave } from "./performance.mjs";
 import { installer } from "./install.mjs";
@@ -28,19 +30,8 @@ function file(k, id, ext = "json") {
 }
 for (const k of ["voices", "takes"])
   fs.mkdirSync(path.join(root, k), { recursive: true });
-const read = (k, id) => JSON.parse(fs.readFileSync(file(k, id), "utf8"));
-const list = (k) =>
-  fs
-    .readdirSync(path.join(root, k))
-    .filter((x) => x.endsWith(".json"))
-    .map((x) => read(k, x.slice(0, -5)))
-    .sort((a, b) => b.time - a.time);
-function save(k, item) {
-  const p = file(k, item.id);
-  fs.writeFileSync(p + ".tmp", JSON.stringify(item, null, 2));
-  fs.renameSync(p + ".tmp", p);
-  return item;
-}
+const store = database(root);
+const { read, list, save } = store;
 function required(x, max = 4000) {
   if (typeof x !== "string" || !x.trim() || x.length > max)
     throw Error("Проверьте текст и длину полей");
@@ -115,19 +106,18 @@ function stageVoices(item, ids) {
     for (const id of ids) {
       const v = read("voices", id);
       if (
+        store.used(id) ||
         !v.take ||
         v.modelKey !== item.id ||
         v.id !== id ||
         read("takes", v.take).modelKey !== item.id
       )
         throw Error("Voice changed");
-      for (const ext of ["json", "wav"]) {
-        const src = file("voices", id, ext),
-          tmp = src + "." + randomUUID() + ".tmp";
-        if (!fs.lstatSync(src).isFile()) throw Error("Invalid voice");
-        fs.renameSync(src, tmp);
-        moved.push([src, tmp]);
-      }
+      const src = file("voices", id, "wav"),
+        tmp = src + "." + randomUUID() + ".tmp";
+      if (!fs.lstatSync(src).isFile()) throw Error("Invalid voice");
+      fs.renameSync(src, tmp);
+      moved.push([src, tmp]);
     }
   } catch (e) {
     rollback();
@@ -136,6 +126,7 @@ function stageVoices(item, ids) {
   return {
     rollback,
     commit() {
+      store.transaction(() => ids.forEach(store.removeVoice));
       for (const [, tmp] of moved) {
         try {
           fs.unlinkSync(tmp);
@@ -208,7 +199,13 @@ async function voice(body, temporary = false) {
   });
 }
 let busy = false;
-async function render(body, emit, trial = false, ref = null) {
+async function render(
+  body,
+  emit,
+  trial = false,
+  ref = null,
+  commit = (item) => save("takes", item),
+) {
   const started = performance.now(),
     stream = models.streaming();
   const family = models.family(),
@@ -415,7 +412,7 @@ async function render(body, emit, trial = false, ref = null) {
   if (trial) return metrics;
   const id = randomUUID();
   fs.writeFileSync(file("takes", id, "wav"), wav);
-  return save("takes", {
+  return commit({
     metrics,
     variant,
     family,
@@ -733,10 +730,20 @@ async function benchmark(s) {
   }
 }
 const previews = previewCache(root);
-const models = manager(root, base, model, previews.warm);
+const models = manager(root, base, model, previews.warm, store);
+let backingUp = false;
+const queue = generationQueue(store, models, render, {
+  get busy() {
+    return busy || backingUp;
+  },
+  set busy(v) {
+    busy = v;
+  },
+});
 setInterval(() => models.tick(busy), 5000).unref();
-const setup = installer(root, models);
+const setup = installer(root, models, store, () => queue.restore());
 const assets = {
+  "/storage.js": "public/storage.js",
   "/performance.js": "public/performance.js",
   "/guppy-icon.svg": "public/guppy-icon.svg",
   "/favicon.ico": "public/favicon.png",
@@ -786,6 +793,7 @@ http
           return res.end(fs.readFileSync("public/install.html"));
         }
         if (url === "/api/catalog") return json(directory.snapshot());
+        if (url === "/api/storage-id") return json({ id: store.id });
         if (url === "/api/data") return json(libraryData());
         if (url === "/api/status")
           return json({
@@ -836,6 +844,21 @@ http
         chunks.push(chunk);
       }
       const b = JSON.parse(Buffer.concat(chunks));
+      if (url === "/api/bootstrap")
+        return json({ ...store.bootstrap(b), jobs: queue.active() });
+      if (url === "/api/state") return json(store.change(b));
+      if (url === "/api/backup-info") return json(store.backupInfo());
+      if (url === "/api/backup") {
+        if (busy || backingUp || queue.active().length) throw Error("Busy");
+        backingUp = true;
+        try {
+          return json({ path: await store.fullBackup() });
+        } finally {
+          backingUp = false;
+        }
+      }
+      if (backingUp && !["/api/job-take", "/api/stop"].includes(url))
+        throw Error("Backup in progress");
       if (url === "/api/catalog") return json(await directory.refresh());
       if (url === "/api/install") return json(setup.action(b));
       if (
@@ -843,6 +866,9 @@ http
         !(url === "/api/model" && b.action === "browse")
       )
         return json({ error: "Setup required" }, 409);
+      if (url === "/api/enqueue") return json(queue.submit(b));
+      if (url === "/api/job-take") return queue.subscribe(b, res, json);
+      if (url === "/api/stop") return json(queue.stop(b.id));
       if (url === "/api/benchmark") {
         const s = await models.status();
         if (
@@ -859,7 +885,9 @@ http
         return json({ bench });
       }
       if (url === "/api/model")
-        return json(await models.action(b, busy, stageVoices));
+        return json(
+          await models.action(b, busy || !!queue.active().length, stageVoices),
+        );
       if (url === "/api/export") {
         await exportAudio(b, res);
         return;
@@ -868,9 +896,12 @@ http
         const v = libraryData().voices.find((v) => v.id === b.id);
         if (!v) throw Error("Missing voice");
         if (b.remove === true) {
-          if (busy) throw Error("Generation in progress");
+          if (store.used(b.id) && !b.confirmUsed)
+            throw Error("Voice in use / Голос используется в проекте");
+          if (busy || queue.active().length)
+            throw Error("Generation in progress");
           fs.unlinkSync(file("voices", b.id, "wav"));
-          fs.unlinkSync(file("voices", b.id));
+          store.removeVoice(b.id);
           return json({});
         }
         if (b.name !== undefined) v.name = required(b.name, 80);
@@ -944,7 +975,7 @@ http
               ? "Нет связи с Drama 3. Проверьте сервер."
               : e.message,
         },
-        400,
+        e.status || 400,
       );
     }
   })
@@ -961,7 +992,10 @@ http
   })
   .listen(port, "127.0.0.1", async () => {
     console.log(address);
-    if (setup.state.ready) await models.init();
+    if (setup.state.ready) {
+      await models.init();
+      queue.restore();
+    }
     openBrowser();
   });
 const address = "http://127.0.0.1:" + port;

@@ -1,5 +1,9 @@
 # Local studio state, voice references, takes and model paths
 /data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
 /models/
 /runtime/
 /recordings/

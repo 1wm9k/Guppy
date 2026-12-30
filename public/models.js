@@ -57,7 +57,7 @@ function updateModel(s) {
   badge.dataset.phase = s.phase;
   if (badge.dataset.label !== label) {
     badge.dataset.label = label;
-    badge.innerHTML = `<i class="led"></i><span>${esc(label)}</span>${icon("chevron-down")}`;
+    badge.innerHTML = `<i class="led"></i><span>${esc(label)}</span>${label === name && item?.variant ? '<b class="compactModel">' + esc(item.variant.replace("-", " · ")) + "</b>" : ""}${icon("chevron-down")}`;
     icons();
   }
   if (
@@ -166,12 +166,13 @@ async function changeModel(action, extra = {}, close = true) {
   const button = dlg.querySelector(".primary");
   if (button) button.disabled = true;
   try {
+    if (["delete", "forget"].includes(action)) await storage.flush();
     const result = await api("model", { action, ...extra });
     if (result.removedModel) {
       const removed = new Set(result.removedVoices);
       voices = voices.filter((v) => !removed.has(v.id));
       for (const id of removed) delete folders.map[id];
-      if (removed.size) localStorage.voiceFolders = JSON.stringify(folders);
+      if (removed.size) storage.set("voiceFolders", folders);
       notify(
         action === "delete"
           ? tr("Модель удалена с диска", "Model deleted from disk")
@@ -413,7 +414,7 @@ function modelSettings() {
   modal(
     tr("Настройки моделей", "Model settings"),
     `<div class="audioOptions">
- <label>${tr("Загружать последнюю при запуске", "Load last model on startup")}<input id="mmAuto" type="checkbox" ${s.auto ? "checked" : ""}></label>
+ <label>${tr("Загружать последнюю модель при запуске", "Load last model on startup")}<input id="mmAuto" type="checkbox" ${s.auto ? "checked" : ""}></label>
  <label>${tr("Выгружать после простоя", "Unload when idle")}<select id="mmIdle">${[0, 5, 15, 30, 60].map((n) => `<option value="${n}">${n ? n + tr(" мин", " min") : tr("Никогда", "Never")}</option>`).join("")}</select></label>
  <label>${tr("Устройство", "Backend")}<select id="mmBackend"><option value="auto">${tr("Авто", "Auto")}</option><option value="cpu">CPU</option></select></label>
  <small>${tr("В памяти остаётся одна модель. Авто использует GPU текущей сборки.", "One model stays in memory. Auto uses the GPU backend of this build.")}</small>
@@ -451,11 +452,8 @@ function confirmWeight(id) {
     return notify(
       tr("Завершите текущую операцию", "Finish the current operation first"),
     );
-  const stored = JSON.parse(localStorage.guppyProjects || "{}");
   const used = new Set(
-    [...projects.items, ...(stored.items || [])].flatMap((p) =>
-      (p.lines || []).map((l) => l.voice),
-    ),
+    projects.items.flatMap((p) => (p.lines || []).map((l) => l.voice)),
   );
   const linked = voices.filter(
     (v) =>

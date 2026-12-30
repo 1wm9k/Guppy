@@ -1,6 +1,6 @@
 {
   "name": "guppy",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Local voice studio for Drama 3, S2 Pro, Qwen3-TTS and GigaEdge with audio.cpp",
   "scripts": {
     "start": "node server.mjs"

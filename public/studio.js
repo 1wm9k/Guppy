@@ -54,6 +54,7 @@ const assigned = (l) =>
 const prefs = {
   autoplay: false,
   count: 1,
+  previewCount: 1,
   presets: [],
   stars: [],
   custom: [],
@@ -61,9 +62,9 @@ const prefs = {
   normalize: false,
   speed: 1,
   keys: {},
-  ...JSON.parse(localStorage.studio || "{}"),
+  ...storage.data.settings.studio,
 };
-const savePrefs = () => (localStorage.studio = JSON.stringify(prefs));
+const savePrefs = () => storage.set("studio", prefs);
 function audioFields() {
   return `<label>${tr("Формат", "Format")}<select id="format">${["wav", "mp3", "flac"].map((f) => '<option value="' + f + '">' + f.toUpperCase() + "</option>").join("")}</select></label>
  <label>${tr("Скорость без изменения тона", "Speed with pitch preserved")} <output id="rate"></output></label>
@@ -170,10 +171,10 @@ function exportTake(id, parts) {
 }
 const actions = {
   generate: ["Озвучить", "Generate", "Ctrl+Enter"],
-  line: ["Добавить спикера", "Add speaker", "Alt+Enter"],
-  search: ["Найти тег", "Find cue", "Ctrl+K"],
+  line: ["Добавить реплику", "Add line", "Alt+Enter"],
+  search: ["Найти тег", "Find tag", "Ctrl+K"],
   params: ["Параметры", "Parameters", "Alt+P"],
-  playback: ["Пуск / пауза", "Play / pause", "Alt+Space"],
+  playback: ["Воспроизвести / пауза", "Play / pause", "Alt+Space"],
 };
 function keyFor(id) {
   return prefs.keys[id] || actions[id][2];
@@ -191,6 +192,19 @@ function chord(e) {
     .filter(Boolean)
     .join("+");
 }
+let lastWave;
+function playbackTarget() {
+  const playing = $$("main .wave audio").find((a) => !a.paused);
+  if (playing) return playing;
+  const deck = $("#player .current audio,#preview .current audio");
+  if (deck) return deck;
+  if (lastWave?.isConnected && lastWave.closest("main")) return lastWave;
+  return (
+    $("#mixWave audio") ||
+    $(".turn.active .wave audio") ||
+    $("#turns .wave audio, #historyCards .wave audio")
+  );
+}
 function shortcuts(e) {
   if (
     document.querySelector("dialog[open]") ||
@@ -199,17 +213,22 @@ function shortcuts(e) {
     e.repeat
   )
     return;
+  if (page === "settings" && e.key === "Escape") {
+    e.preventDefault();
+    return show(previousPage);
+  }
   const action = Object.keys(actions).find((id) => keyFor(id) === chord(e));
   if (!action) return;
-  const audio = $("#player .current audio,#preview .current audio");
+  const audio = action === "playback" && playbackTarget();
   const fn = {
     generate: $("#go") && generate,
     line: $("#turns") && addLine,
-    search: $("#search") && openSearch,
+    search: usesCues() && $("#search") && openSearch,
     params:
       $("#controls") &&
       (() => (page === "speech" ? sideView("params") : $("#controls").click())),
-    playback: audio && (() => (audio.paused ? audio.play() : audio.pause())),
+    playback:
+      audio && (() => audio.closest(".wave").querySelector(".listen").click()),
   }[action];
   if (fn) {
     e.preventDefault();
@@ -280,6 +299,7 @@ function extraSettings() {
   };
 }
 function presets(panel, refresh) {
+  const countKey = page === "design" ? "previewCount" : "count";
   const savedPresets =
     family() === "fish_drama3"
       ? prefs.presets
@@ -337,7 +357,7 @@ function presets(panel, refresh) {
   function sync() {
     updateMode?.();
     const matches = (p) =>
-      (p.count == null || p.count === prefs.count) &&
+      (p.count == null || p.count === prefs[countKey]) &&
       (p.singlePass == null || p.singlePass === !!prefs.singlePass) &&
       p.seed === String(seed) &&
       Object.keys(defaults).every((k) => p.sampling[k] === sampling[k]);
@@ -353,9 +373,9 @@ function presets(panel, refresh) {
     if (!preset) return sync();
     sampling = { ...preset.sampling };
     seed = preset.seed;
-    prefs.count = preset.count ?? prefs.count;
+    prefs[countKey] = preset.count ?? prefs[countKey];
     prefs.singlePass = preset.singlePass ?? !!prefs.singlePass;
-    $("#takeCount").value = prefs.count;
+    $("#takeCount").value = prefs[countKey];
     savePrefs();
     goState();
     $("#seed").value = seed;
@@ -396,7 +416,7 @@ function presets(panel, refresh) {
         name,
         sampling: { ...sampling },
         seed: String(seed),
-        count: prefs.count,
+        count: prefs[countKey],
         singlePass: !!prefs.singlePass,
       };
       if (i >= 0) savedPresets.splice(i, 1);
@@ -416,9 +436,9 @@ function presets(panel, refresh) {
       draw();
     }
   };
-  $("#takeCount").value = prefs.count;
+  $("#takeCount").value = prefs[countKey];
   $("#takeCount").onchange = (e) => {
-    prefs.count = Number(e.target.value);
+    prefs[countKey] = Number(e.target.value);
     sync();
     savePrefs();
     goState();
@@ -430,16 +450,16 @@ function presets(panel, refresh) {
 function customCue(index = -1) {
   const saved = prefs.custom[index];
   modal(
-    tr("Своя ремарка", "Custom cue"),
+    tr("Свой тег", "Custom tag"),
     `<form>
  <label>${tr("Название в студии", "Display name")}<input id="cueName" maxlength="60" placeholder="${tr("Сдерживает смех", "Holding back laughter")}" value="${esc(saved?.[0])}"></label>
  <label>${tr("Подсказка для модели", "Model prompt")}<input required id="cuePrompt" maxlength="200" placeholder="trying not to laugh" value="${esc(saved?.[1])}"></label>
- <small>${tr("Студия добавит квадратные скобки. Это подсказка для актёрской подачи, модель может её пропустить.", "Brackets are added automatically. The model may skip a performance cue.")}</small>
+ <small>${tr("Студия добавит квадратные скобки. Это подсказка для актёрской подачи, модель может её пропустить.", "Brackets are added automatically. The model may skip a tag.")}</small>
  <div class="row"><button class="primary" value="save">${tr("Сохранить", "Save")}</button><button value="insert">${tr("Вставить один раз", "Insert once")}</button>${saved ? '<button type="button" id="removeCue">' + icon("trash-2") + "</button>" : ""}</div></form>`,
   );
   if (saved)
     $("#removeCue").onclick = async () => {
-      if (!(await ask(tr("Удалить тег?", "Delete cue?")))) return;
+      if (!(await ask(tr("Удалить тег?", "Delete tag?")))) return;
       prefs.custom.splice(index, 1);
       prefs.stars = prefs.stars.filter((s) => s !== saved[1]);
       savePrefs();
@@ -471,7 +491,7 @@ function tags() {
   const q = normal(filter),
     fav = tab === "★" && !q;
   const entries = [
-    [tr("Мои теги", "My cues"), prefs.custom],
+    [tr("Мои теги", "My tags"), prefs.custom],
     ...Object.entries(groups),
   ];
   $("#tags").innerHTML =
@@ -507,7 +527,7 @@ function tags() {
       (fav
         ? tr(
             "Нажмите ☆ рядом с тегом, чтобы добавить его сюда.",
-            "Click ☆ next to a cue to pin it here.",
+            "Click ☆ next to a tag to pin it here.",
           )
         : tr("Нет совпадений", "No matches")) +
       "</p>";
@@ -596,6 +616,7 @@ function queueMenu() {
   );
 }
 function runBatch(chosen, designMode, retry, tracks) {
+  const countKey = designMode ? "previewCount" : "count";
   if (modelInfo?.target && modelInfo.target !== modelInfo.active)
     return notify(tr("Идёт смена модели", "Switching model"));
   if (!modelInfo?.active && !modelInfo?.external) return openModels();
@@ -625,13 +646,15 @@ function runBatch(chosen, designMode, retry, tracks) {
     (!Number.isInteger(first) || first < 0 || first > 2147483647)
   )
     return notify(tr("Проверьте Seed", "Check seed"));
-  jobs.push({
+  persist();
+  const task = {
+    id: crypto.randomUUID(),
     p: project,
     state: "waiting",
     index: 0,
     tracks,
-    copies: prefs.count,
-    total: retry ? 1 : prefs.count * (tracks?.length || 1),
+    copies: prefs[countKey],
+    total: retry ? 1 : prefs[countKey] * (tracks?.length || 1),
     first,
     retry,
     dest: designMode ? "preview" : "result",
@@ -648,10 +671,46 @@ function runBatch(chosen, designMode, retry, tracks) {
         : !!prefs.singlePass,
       sampling: retry ? retry.sampling : sampling,
     }),
-  });
+  };
+  jobs.push(task);
+  task.submitted = submitTask(task);
+  task.submitted.catch(() => {});
   queueBadge();
   if (!busy) drain();
   else goState();
+}
+let submissions = Promise.resolve();
+function submitTask(j) {
+  const payload = {
+    id: j.id,
+    workspace: j.p.id,
+    body: j.body,
+    tracks: j.tracks?.map((l) => l.uid),
+    copies: j.copies,
+    first: j.first,
+    retry: j.retry?.id,
+    dest: j.dest,
+  };
+  const submitted = submissions.then(async () => {
+    await storage.flush();
+    return api("enqueue", payload);
+  });
+  submissions = submitted.catch(() => {});
+  return submitted;
+}
+function resumeQueue() {
+  for (const j of storage.data.jobs) {
+    const p = projects.items.find((p) => p.id === j.workspace);
+    if (p)
+      jobs.push({
+        ...j,
+        p,
+        tracks: j.tracks?.map((id) => p.lines.find((l) => l.uid === id)),
+        index: j.results.length,
+        submitted: Promise.resolve(),
+      });
+  }
+  if (pending().length) drain();
 }
 function again(id) {
   const t = takes.find((x) => x.id === id);
@@ -668,29 +727,32 @@ async function drain() {
       ? p[key]?.includes(j.retry.id)
         ? [...p[key]]
         : [j.retry.id]
-      : [];
+      : [...(j.ids || [])];
     j.state = "running";
     stopAfter = false;
     try {
-      for (let i = 0; i < j.total; i++) {
+      progress = "";
+      goState();
+      await j.submitted;
+      for (let i = j.index; i < j.total; i++) {
         j.index = i + 1;
         j.rendering = false;
         progress = j.total > 1 ? j.index + "/" + j.total : "";
         queueBadge();
         goState();
-        await waitForModel(j.body.modelKey);
+        if (modelInfo?.phase === "loading" || modelInfo?.phase === "idle") {
+          await refreshModel();
+          while (modelInfo?.phase === "loading") {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            await refreshModel();
+          }
+        }
         j.rendering = true;
         goState();
         const slot = Math.floor(i / j.copies);
-        const t = await requestTake({
-          ...j.body,
-          ...(j.tracks
-            ? { lines: [j.body.lines[slot]], singlePass: false }
-            : {}),
-          seed:
-            j.first === null ? null : (j.first + (i % j.copies)) % 2147483648,
-        });
-        takes.unshift(t);
+        const t = await requestTake({ id: j.id, index: i });
+        p.cursor = t.cursor;
+        if (!takes.some((x) => x.id === t.id)) takes.unshift(t);
         if (j.tracks) {
           const line = j.tracks[slot];
           if (p.lines.includes(line)) {
@@ -732,8 +794,7 @@ async function drain() {
             }
           } else p.unread = true;
         }
-        storeProjects();
-        if (page === "history") collection($("#query").value);
+        if (page === "history") historyView?.prepend(t);
         if (stopAfter) break;
       }
       j.state = stopAfter && j.index < j.total ? "stopped" : "done";
@@ -749,28 +810,17 @@ async function drain() {
   progress = "";
   goState();
 }
-window.addEventListener("beforeunload", (e) => {
-  if (busy) {
-    e.preventDefault();
-    e.returnValue = "";
-  }
-});
-
-// Workspace state, playback and library
-const projects = JSON.parse(localStorage.guppyProjects || "null") || {
-  items: [
-    {
-      id: crypto.randomUUID(),
-      name: tr("Первый проект", "First project"),
-      ...JSON.parse(localStorage.draft || "{}"),
-      sampling: JSON.parse(localStorage.sampling || "{}"),
-    },
-  ],
+// Workspaces and preferences are loaded before the UI starts.
+const projects = {
+  items: storage.data.items,
+  current: storage.data.settings.current,
 };
 let project =
   projects.items.find((p) => p.id === projects.current) || projects.items[0];
-function storeProjects() {
-  localStorage.guppyProjects = JSON.stringify(projects);
+function storeProjects(p = project) {
+  storage.workspace(p);
+  if (storage.data.settings.current !== projects.current)
+    storage.set("current", projects.current);
 }
 function persist() {
   Object.assign(project, {
@@ -786,7 +836,7 @@ function persist() {
   projects.current = project.id;
   storeProjects();
 }
-function loadProject(p) {
+function loadProject(p, initial = false) {
   selectedLines.clear();
   project = p;
   p.unread = false;
@@ -798,8 +848,8 @@ function loadProject(p) {
   active = 0;
   result = takes.find((t) => t.id === p.result);
   preview = takes.find((t) => t.id === p.preview);
-  persist();
-  show(page === "design" ? "design" : "speech");
+  if (!initial) persist();
+  show(initial ? page : page === "design" ? "design" : "speech");
 }
 function projectMenu() {
   modal(
@@ -875,7 +925,7 @@ function nameProject(i) {
     (name) => {
       if (p) {
         p.name = name;
-        storeProjects();
+        storeProjects(p);
         projectMenu();
         projectBar();
       } else {
@@ -903,6 +953,7 @@ async function dropProject(i) {
   )
     return;
   projects.items.splice(i, 1);
+  storage.remove(p.id);
   if (project === p) {
     dlg.close();
     loadProject(projects.items[0]);
@@ -918,31 +969,51 @@ function panel(key) {
   window.onresize();
   $$(".wave").forEach((w) => w.redraw?.());
 }
+const desktop = matchMedia("(min-width:851px)");
+desktop.onchange = () => projectBar();
+function positionTagToggle() {
+  const b = $("#tagToggle");
+  if (!b) return;
+  const hidden = document.body.classList.contains("hideTags");
+  b.title = hidden
+    ? tr("Показать параметры", "Show parameters")
+    : tr("Скрыть параметры", "Hide parameters");
+  b.setAttribute("aria-expanded", String(!hidden));
+  (hidden ? $("#actions") : $(".taskHead"))?.append(b);
+}
 function projectBar() {
   for (const key of ["compactNav", "hideTags"])
     document.body.classList.toggle(key, localStorage[key] === "1");
   const editor = ["speech", "design"].includes(page);
-  $("#projectBar").innerHTML =
-    '<button id="navToggle" title="' +
-    tr("Меню", "Menu") +
-    '" onclick="panel(\'compactNav\')">' +
-    icon("panel-left") +
-    "</button>" +
+  $("#navToggle").title = document.body.classList.contains("compactNav")
+    ? tr("Развернуть меню", "Expand menu")
+    : tr("Свернуть меню", "Collapse menu");
+  $("#navToggle").setAttribute(
+    "aria-expanded",
+    String(!document.body.classList.contains("compactNav")),
+  );
+  const bar = $("#projectBar"),
+    toggle = $("#navToggle");
+  if (editor && desktop.matches) $(".brandRow").after(bar);
+  else $("main > header").prepend(bar);
+  bar.innerHTML =
+    (page === "settings"
+      ? `<button id="settingsBack" title="${tr("Назад", "Back")} (Esc)" aria-keyshortcuts="Escape" onclick="show(previousPage)">${icon("arrow-left")}${tr("Назад", "Back")}</button>`
+      : "") +
     (editor
-      ? '<button id="projectName" onclick="projectMenu()"><span>' +
+      ? `<button id="projectName" title="${esc(project.name)}" onclick="projectMenu()">${icon("folder")}<span>` +
         esc(project.name) +
         "</span>" +
         (projects.items.some((p) => p.unread) ? "●" : "") +
         icon("chevron-down") +
         "</button>"
-      : "") +
-    (page === "speech"
-      ? '<button id="tagToggle" title="' +
-        tr("Модель и параметры", "Model and parameters") +
-        '" onclick="panel(\'hideTags\')">' +
-        icon("panel-right") +
-        "</button>"
       : "");
+  const besideProject =
+    editor &&
+    desktop.matches &&
+    !document.body.classList.contains("compactNav");
+  (besideProject ? bar : $(".brandRow")).append(toggle);
+  positionTagToggle();
   for (const b of $$("nav [data-page]")) b.title = b.textContent.trim();
   queueBadge();
   icons();
@@ -1248,6 +1319,7 @@ function initWaves() {
       if (!a.paused && w.isConnected) frame = requestAnimationFrame(tick);
     }
     a.onplay = () => {
+      if (w.closest("main")) lastWave = a;
       btn.innerHTML = icon("pause");
       icons();
       cancelAnimationFrame(frame);
@@ -1273,13 +1345,12 @@ window.addEventListener("resize", () =>
 );
 function clearWaves(scope) {
   for (const w of scope.querySelectorAll(".wave")) {
+    if (w.contains(lastWave)) lastWave = null;
     lazyWaves.unobserve(w);
     w.querySelector("audio").pause();
   }
 }
-const folders = JSON.parse(
-  localStorage.voiceFolders || '{"names":[],"map":{}}',
-);
+const folders = storage.data.settings.voiceFolders || { names: [], map: {} };
 let folder = "all";
 function emptyState(q, lib) {
   const next = lib ? "design" : "speech";
@@ -1325,7 +1396,7 @@ function folderOptions(current) {
     .join("");
 }
 function saveFolders() {
-  localStorage.voiceFolders = JSON.stringify(folders);
+  storage.set("voiceFolders", folders);
   collection($("#query").value);
 }
 async function editFolder(action) {
@@ -1429,11 +1500,12 @@ function editVoice(v) {
             : ""),
       )
     )
-      manage(v, { remove: true });
+      manage(v, { remove: true, confirmUsed: !!used.length });
   };
 }
 async function manage(v, change, target) {
   try {
+    if (change.remove) await storage.flush();
     const saved = await api("manage", { id: v.id, ...change });
     if (change.remove) {
       voices = voices.filter((x) => x !== v);
