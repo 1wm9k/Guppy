@@ -3,7 +3,7 @@ if (-not [Environment]::Is64BitOperatingSystem) {throw 'Windows x64 required'}
 if (Test-Path runtime/node.exe) {
  if ((& .\runtime\node.exe -v) -eq 'v24.9.0') {exit 0}
 }
-$node=(Get-Content -Raw dependencies.json | ConvertFrom-Json).win32.node
+$node=(Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot dependencies.json) | ConvertFrom-Json).win32.node
 New-Item -ItemType Directory -Force runtime | Out-Null
 Write-Host 'Downloading Node.js 24.9.0'
 curl.exe -fL --retry 3 $node.url -o runtime/node.part

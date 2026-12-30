@@ -6,7 +6,7 @@ const bundled = [...catalog];
 const source = (c) =>
   c.url.split("/resolve/")[0].slice("https://huggingface.co/".length);
 const repos = [...new Set(bundled.map(source))];
-const feed = "https://raw.githubusercontent.com/1wm9k/Guppy/main/catalog.json";
+const repo = "https://raw.githubusercontent.com/1wm9k/Guppy/main/";
 const languages = {
   fish_drama3: [
     "zh",
@@ -243,7 +243,10 @@ export function catalogService(root) {
   const snapshot = () => ({ languages, stats, checked, catalog });
   async function refresh() {
     const responses = await Promise.allSettled([
-      readJson(feed),
+      readJson(repo + "app/catalog.json").catch((error) => {
+        if (error.message !== "HTTP 404") throw error;
+        return readJson(repo + "catalog.json");
+      }),
       ...repos.map((repo) =>
         readJson(
           "https://huggingface.co/api/models/" +

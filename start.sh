@@ -11,4 +11,4 @@ if [ "$(runtime/node -v 2>/dev/null || true)" != v24.9.0 ]; then
   tar -xJf runtime/node.part -C runtime --strip-components=1 node-v24.9.0-linux-x64/LICENSE
   rm runtime/node.part
 fi
-exec runtime/node server.mjs --open
+exec runtime/node app/server.mjs --open

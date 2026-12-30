@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID, randomInt } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-process.chdir(path.dirname(fileURLToPath(import.meta.url)));
+process.chdir(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."));
 const base =
     process.env.DRAMA_URL ||
     "http://127.0.0.1:" + (process.env.GUPPY_ENGINE_PORT || 8893),
@@ -751,11 +751,11 @@ const assets = {
   "/ui.js": "public/ui.js",
   "/style.css": "public/style.css",
   "/tags.js": "public/tags.js",
-  "/icons.js": "node_modules/lucide/dist/umd/lucide.min.js",
+  "/icons.js": "app/node_modules/lucide/dist/umd/lucide.min.js",
 };
 for (const lang of ["latin", "cyrillic"])
   assets["/" + lang + ".woff2"] =
-    "node_modules/@fontsource-variable/manrope/files/manrope-" +
+    "app/node_modules/@fontsource-variable/manrope/files/manrope-" +
     lang +
     "-wght-normal.woff2";
 http

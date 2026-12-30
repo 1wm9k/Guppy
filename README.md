@@ -11,7 +11,7 @@ Guppy is a local speech editor for **Fish Audio Drama 3, S2 Pro, Qwen3-TTS and G
 
 Design a voice from a description, clone one from a recording or audition built-in speakers. Write a dialogue, compare takes line by line and export the whole scene or individual clips. Once the runtime and weights are installed, you can synthesize and edit offline.
 
-![Writing a two-speaker dialogue with voice cues in Guppy](demo.gif)
+![Writing a two-speaker dialogue with voice cues in Guppy](public/demo.gif)
 
 ## Quick start
 
@@ -136,15 +136,16 @@ History is retained until you remove it. Back up the entire `data/` folder to pr
 Install Node.js 24.9.0 with npm. From the repository root, run:
 
 ```sh
+cd app
 npm ci
 npm start
 ```
 
-Open [Guppy](http://127.0.0.1:8894). The browser installer handles missing components. To build the lightweight release ZIP yourself, run `python pack.py` with Python 3 after `npm ci`. The output is `dist/Guppy-x64.zip`.
+Open [Guppy](http://127.0.0.1:8894). The browser installer handles missing components. To build the lightweight release ZIP yourself, run `python pack.py` from `app/` with Python 3 after `npm ci`. The output is `dist/Guppy-x64.zip`.
 
 ### Runtime options
 
-The installer verifies SHA-256 checksums before extraction. If a component download stops, retry with the same folder to reuse its `.part` file. See [dependencies.json](dependencies.json) for exact versions, URLs and checksums.
+The installer verifies SHA-256 checksums before extraction. If a component download stops, retry with the same folder to reuse its `.part` file. See [dependencies.json](app/dependencies.json) for exact versions, URLs and checksums.
 
 Setting `DRAMA_BIN` or `DRAMA_URL` skips the component installer. In either case provide FFmpeg in `runtime/` or on PATH.
 
