@@ -1,0 +1,33 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {randomUUID} from "node:crypto";
+import {DatabaseSync} from "node:sqlite";
+import {setTimeout as delay} from "node:timers/promises";
+import {database} from "../database.mjs";
+import {generationQueue} from "../queue.mjs";
+import {pcmWave} from "../performance.mjs";
+import {readQwenTaskStream} from "../tts/task-stream.mjs";
+const key="1234567890abcdef1234",params=new URLSearchParams(),voice="tiny_voca_M2";
+async function waitFor(fn){for(let i=0;i<200;i++){if(fn())return;await delay(5);}throw Error("Timed out waiting for stop fixture");}
+function fixture(t,initialBusy=false){const root=fs.mkdtempSync(path.join(os.tmpdir(),"guppy-stop-queue-")),store=database(root),workspace=store.bootstrap({ru:false}).items[0].id,lock={busy:initialBusy};let calls=[],committedGate;
+  const models={status:async()=>({phase:"ready",active:key}),canRender:()=>true,streaming:()=>false};
+  const queue=generationQueue(store,models,async(body,emit,trial,ref,commit,signal,cancellation)=>{let go;const call={body,cancellation,gate:new Promise(r=>go=r)};call.go=go;calls.push(call);await call.gate;const take=commit({id:randomUUID(),time:Date.now(),family:"tiny_voca",lines:body.lines,sampling:{},modelKey:key,metrics:{duration:1,elapsed:1,rtf:1}});if(committedGate){const g=committedGate;committedGate=null;g.committed(take);await g.wait;}return take;},lock);
+  const submit=(copies=1,interruptible=true)=>{const id=randomUUID();queue.submit({id,workspace,body:{modelKey:key,lines:[{text:"Original speech fixture",voice}]},copies,first:null,dest:"result",interruptible});return id;};
+  const db=new DatabaseSync(path.join(root,"guppy.db"));t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});const row=id=>JSON.parse(db.prepare("SELECT value FROM jobs WHERE id=?").get(id).value),state=id=>queue.jobSnapshot().find(j=>j.id===id);
+  return {root,store,workspace,lock,calls,queue,submit,db,row,state,holdAfterCommit(){let committed,release;const received=new Promise(r=>committed=r),wait=new Promise(r=>release=r);committedGate={committed,wait};return {received,release};}};}
+
+test("stop-now cancels waiting before native, preserves prior valid receipt, blocks next until current attempt settles, exact typed terminal",async t=>{
+  const f=fixture(t),id=f.submit(3);await waitFor(()=>f.calls.length===1);f.calls[0].go();await waitFor(()=>f.calls.length===2);const first=f.row(id).results[0];assert.ok(first.id);const queued=f.submit(),drop=f.submit();assert.equal(f.queue.stop(drop,"now").state,"stopped");assert.equal(f.row(drop).results.length,0);
+  const ack=f.queue.stop(id,"now");assert.deepEqual(ack,{id,state:"stopping",mode:"now",completed:1,total:3});assert.equal(f.calls[1].cancellation.signal.aborted,true);assert.equal(f.row(id).stopMode,"now");assert.equal(f.lock.busy,true);assert.equal(f.calls.length,2);assert.equal(f.state(queued).state,"waiting");assert.deepEqual(f.queue.stop(id,"after"),ack,"legacy after request cannot downgrade now");
+  f.calls[1].go();await waitFor(()=>f.calls.length===3&&f.state(id).state==="stopped");assert.equal(f.row(id).results.length,1);assert.deepEqual(f.row(id).results[0],first);assert.equal(f.store.list("takes").length,1);assert.equal(f.state(drop).state,"stopped");assert.equal(f.state(queued).state,"running");
+  let terminal,committed;f.queue.subscribe({id,index:1},{},(data,status)=>terminal={data,status});f.queue.subscribe({id,index:0},{},(data,status)=>committed=data);assert.deepEqual(terminal,{data:{error:"Stopped",code:"JOB_STOPPED",jobId:id},status:409});assert.equal(committed.id,first.id);assert.equal(f.queue.stop(id,"now").state,"stopped");f.calls[2].go();await waitFor(()=>!f.lock.busy);assert.equal(f.row(queued).state,"done");assert.equal(f.calls.length,3);assert.equal(f.store.list("takes").length,2);
+});
+test("stop accepted after commit but before response never erases saved receipt or invents stopped full job",async t=>{const f=fixture(t),gate=f.holdAfterCommit(),id=f.submit();await waitFor(()=>f.calls.length===1);f.calls[0].go();const committed=await gate.received;assert.equal(f.row(id).results[0].id,committed.id);assert.equal(f.row(id).state,"done");assert.equal(f.state(id).results.length,1);assert.deepEqual(f.queue.stop(id,"now"),{id,state:"done",mode:null,completed:1,total:1});assert.equal(f.row(id).results[0].id,committed.id);gate.release();await waitFor(()=>!f.lock.busy);assert.equal(f.row(id).state,"done");assert.equal(f.queue.stop(id,"now").state,"done");assert.equal(f.store.list("takes").length,1);});
+test("cancel before drain enters a shared busy lock",async t=>{const f=fixture(t,true),id=f.submit();assert.equal(f.queue.stop(id,"now").state,"stopped");f.lock.busy=false;await delay(250);assert.equal(f.calls.length,0);assert.equal(f.row(id).state,"stopped");});
+test("failed stop persistence is not acknowledged or applied; safe explicit retry",async t=>{const f=fixture(t),id=f.submit();await waitFor(()=>f.calls.length===1);f.db.exec("CREATE TRIGGER ignore_stop BEFORE UPDATE ON jobs WHEN json_extract(NEW.value,'$.stop')=1 BEGIN SELECT RAISE(IGNORE); END");assert.throws(()=>f.queue.stop(id,"now"),/Could not save stop request/);assert.equal(f.calls[0].cancellation.signal.aborted,false);assert.equal(f.row(id).stop,undefined);assert.equal(f.state(id).stop,undefined);f.db.exec("DROP TRIGGER ignore_stop");assert.equal(f.queue.stop(id,"now").state,"stopping");f.calls[0].go();await waitFor(()=>!f.lock.busy);assert.equal(f.row(id).state,"stopped");assert.equal(f.store.list("takes").length,0);});
+test("task-SSE stop drains the current native response, drops buffered PCM, emits no new chunk and returns no WAV",async()=>{const ctl=new AbortController(),wav=pcmWave(Buffer.alloc(4800,1),24000),events=[];let source,cancelled=false;
+  const stream=new ReadableStream({start(c){source=c;},cancel(){cancelled=true;}}),response=new Response(stream,{headers:{"Content-Type":"text/event-stream"}}),enc=v=>new TextEncoder().encode("data: "+JSON.stringify(v)+"\n\n");
+  const event={type:"task.stream.event",event:{audio:wav.toString("base64")}};let settled=false;const reading=readQwenTaskStream(response,{stop:ctl.signal,emit:part=>events.push(part)}).finally(()=>settled=true);source.enqueue(enc(event));await waitFor(()=>events.length===1);ctl.abort();source.enqueue(enc(event));await delay(20);assert.equal(settled,false);assert.equal(events.length,1);assert.equal(cancelled,false);source.enqueue(new TextEncoder().encode("arbitrary bytes on discarded stream"));source.close();assert.equal(await reading,null);assert.equal(cancelled,false);assert.equal(events.length,1);});

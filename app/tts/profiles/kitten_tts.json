@@ -1,0 +1,91 @@
+{
+  "family": "kitten_tts",
+  "name": "KittenTTS",
+  "detector": "pinned-artifact",
+  "languages": [
+    "en"
+  ],
+  "adapter": "builtin",
+  "dependency": "espeak",
+  "perLine": true,
+  "voiceField": "voice",
+  "samplingInOptions": true,
+  "defaultSpeaker": "kitten_leo",
+  "alternate": "kitten_bella",
+  "speakers": {
+    "kitten_bella": {
+      "name": "Bella",
+      "voiceId": "Bella",
+      "language": "en",
+      "female": true,
+      "hue": 0,
+      "preview": false
+    },
+    "kitten_jasper": {
+      "name": "Jasper",
+      "voiceId": "Jasper",
+      "language": "en",
+      "female": false,
+      "hue": 137,
+      "preview": false
+    },
+    "kitten_luna": {
+      "name": "Luna",
+      "voiceId": "Luna",
+      "language": "en",
+      "female": true,
+      "hue": 274,
+      "preview": false
+    },
+    "kitten_bruno": {
+      "name": "Bruno",
+      "voiceId": "Bruno",
+      "language": "en",
+      "female": false,
+      "hue": 51,
+      "preview": false
+    },
+    "kitten_rosie": {
+      "name": "Rosie",
+      "voiceId": "Rosie",
+      "language": "en",
+      "female": true,
+      "hue": 188,
+      "preview": false
+    },
+    "kitten_hugo": {
+      "name": "Hugo",
+      "voiceId": "Hugo",
+      "language": "en",
+      "female": false,
+      "hue": 325,
+      "preview": false
+    },
+    "kitten_kiki": {
+      "name": "Kiki",
+      "voiceId": "Kiki",
+      "language": "en",
+      "female": true,
+      "hue": 102,
+      "preview": false
+    },
+    "kitten_leo": {
+      "name": "Leo",
+      "voiceId": "Leo",
+      "language": "en",
+      "female": false,
+      "hue": 239,
+      "preview": false
+    }
+  },
+  "parameters": {
+    "synthesisSpeed": {
+      "default": 1,
+      "min": 0.5,
+      "max": 2
+    }
+  },
+  "variants": {
+    "Mini-0.8": {}
+  }
+}

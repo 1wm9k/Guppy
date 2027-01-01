@@ -789,8 +789,16 @@ dialog {
 }
 
 .preferences {
-  width: min(100%, 640px);
+  width: min(100%, 800px);
   margin: 18px auto;
+  container-type: inline-size;
+  container-name: settingsPanel;
+}
+/* Widen only the subsection navigation, not the existing form contents. */
+.preferences > section {
+  width: min(100%, 640px);
+  min-width: 0;
+  margin-inline: auto;
 }
 .preferences h2 {
   margin-bottom: 20px;
@@ -1407,9 +1415,19 @@ input[type="checkbox"]:disabled {
   padding: 7px 15px;
   gap: 10px;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
   line-height: 1.35;
 }
+#ttsStopHint{display:block;color:var(--secondary);font-size:12px;line-height:1.4;text-align:end;overflow-wrap:anywhere}
+.bar:has(+ #ttsStopHint){padding-bottom:4px}
+.bar + #ttsStopHint{margin:0 clamp(15px,2vw,28px) 8px}
+.designer #ttsStopHint{margin-top:4px}
+#go.generating > span {min-width:0;overflow-wrap:anywhere}
+#go.generating[aria-disabled="true"] {opacity:.72;cursor:default}
+#queueNext {min-height:44px;white-space:nowrap;flex-shrink:0}
 #go.generating small {
   display: block;
   color: inherit;
@@ -1433,6 +1451,32 @@ input[type="checkbox"]:disabled {
   .bar:has(.generating) #controls span {
     display: none;
   }
+  #queueNext {padding-inline:9px;font-size:12px;gap:5px}
+  .bar #go.generating,.designer #go.generating{margin-left:auto}
+  .designer .row:has(.generating) {flex-wrap:wrap;row-gap:6px}
+}
+.modelLinks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.modelLinks button {
+  justify-content: space-between;
+  text-align: left;
+  min-height: 44px;
+  padding: 8px 10px;
+  gap: 4px;
+  font-size: 13px;
+  background: var(--canvas);
+}
+.modelLinks button:hover {
+  background: var(--soft);
+}
+#exportSpeedHint {
+  display: block;
+  color: var(--secondary);
+  margin: 6px 0 14px;
 }
 #perf small {
   display: block;
@@ -1455,6 +1499,37 @@ input[type="checkbox"]:disabled {
   background: var(--surface);
   z-index: 100;
 }
+/* Raw live preview must not cover the Stop control on narrow screens. */
+.rawLiveInline {flex:0 0 100%;max-width:100%;min-height:44px}
+.bar:has(.rawLiveInline),.designer .row:has(.rawLiveInline) {flex-wrap:wrap;row-gap:6px}
+.qwenLiveMonitor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  box-shadow: 0 3px 20px #0001;
+}
+.qwenLiveMonitor small { color: var(--secondary); max-width: 100%; overflow-wrap: anywhere; }
+.qwenLiveMonitor button { min-height: 36px; }
+.bar:has(.qwenLiveInline) { flex-wrap: wrap; row-gap: 6px; }
+.qwenLiveInline {
+  flex: 0 0 100%;
+  width: 100%;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  padding: 6px 8px;
+  box-shadow: none;
+}
+.qwenLiveInline small { flex: 1 1 0; min-width: 0; }
+.qwenLiveInline button { flex: 0 0 auto; }
+@media (max-width: 600px) { .qwenLiveMonitor button { min-height: 44px; } }
 .timing {
   font-variant-numeric: tabular-nums;
   color: var(--secondary);
@@ -1464,8 +1539,8 @@ input[type="checkbox"]:disabled {
   flex-wrap: wrap;
 }
 .prefNav {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding-bottom: 12px;
   margin-bottom: 24px;
@@ -1473,8 +1548,23 @@ input[type="checkbox"]:disabled {
 }
 .prefNav button {
   font-size: 13px;
-  padding: 9px 10px;
+  padding: 9px 8px;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--secondary);
+}
+/* All six fit as a single row in the expanded settings area. Smaller
+   containers use balanced rows instead of leaving a lone final tab. */
+@container settingsPanel (min-width: 720px) {
+  .prefNav { display: flex; flex-wrap: nowrap; justify-content: space-between; }
+  .prefNav button { flex: 1 1 auto; white-space: nowrap; }
+}
+@container settingsPanel (max-width: 420px) {
+  .prefNav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .prefNav button[aria-pressed="true"] {
   background: var(--soft);
@@ -1602,6 +1692,14 @@ input[type="checkbox"]:disabled {
 .clip canvas {
   height: 29px;
 }
+.clip .lineDownload{flex:none;min-width:32px;min-height:32px;color:var(--secondary)}
+.clip .lineDownload:disabled{opacity:.45}
+.clip .lineDownloadNotice{font-size:12px;color:var(--secondary);flex-basis:100%}
+@media (max-width:850px){
+  .clip .lineDownload{min-width:44px;min-height:44px}
+  /* Keep the scrub target usable; let the separate pause control wrap. */
+  .clip .wave:has(.lineDownload){min-width:min(100%,220px)}
+}
 .pause {
   margin-left: auto;
   gap: 6px;
@@ -1636,6 +1734,24 @@ input[type="checkbox"]:disabled {
 }
 #mixWave {
   width: 100%;
+}
+/* The montage overlay follows the single mixed player clock without changing
+   the independent row player or adding layout-affecting borders. */
+#mixWave .wave canvas {
+  --mix-gap: rgba(85, 126, 209, 0.10);
+  --mix-gap-active: rgba(85, 126, 209, 0.22);
+  --mix-boundary: #78889f;
+}
+[data-theme="dark"] #mixWave .wave canvas {
+  --mix-gap: rgba(161, 197, 255, 0.10);
+  --mix-gap-active: rgba(161, 197, 255, 0.22);
+  --mix-boundary: #98a9c1;
+}
+.clip .wave[data-mix-state="current"] {
+  box-shadow: inset 0 0 0 1px rgba(85, 126, 209, .8);
+}
+[data-theme="dark"] .clip .wave[data-mix-state="current"] {
+  box-shadow: inset 0 0 0 1px rgba(161, 197, 255, .75);
 }
 @media (max-width: 750px) {
   #editBar {
@@ -1906,6 +2022,15 @@ nav [hidden],
 .catalogDetails .repoInfo {
   margin: 0;
 }
+.packageFiles {
+  margin: 6px 0;
+  font-size: 13px;
+}
+.packageFiles summary { cursor: pointer; }
+.packageFiles .row { gap: 8px; align-items: flex-start; }
+.packageFiles a { min-width: 0; flex: 1; overflow-wrap: anywhere; padding: 3px 0; }
+.packageFiles .row small { flex: 0 0 auto; white-space: nowrap; margin: 3px 0; }
+
 #catalogResults + small {
   display: block;
   margin: 15px 8px;
@@ -2524,6 +2649,7 @@ mark.skippedCue {
   margin: 0 0 24px;
   overflow-wrap: anywhere;
 }
+.voiceDraftAsk form button {min-height:44px;justify-content:center;white-space:normal;}
 .ask form,
 .removeOptions .row {
   justify-content: flex-end;
@@ -2632,10 +2758,33 @@ dialog .inlineNotice {
   display: block;
   margin-top: 6px;
 }
+.backupLocation {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 #backupPath {
   display: block;
+  user-select: all;
+  margin-bottom: 8px;
+}
+#verifiedBackup .row {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+#backupRestore {
+  margin-top: 20px;
+  line-height: 1.55;
+}
+#backupRestore summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+#backupRestore ol {
+  padding-inline-start: 22px;
+}
+#backupRestore small {
+  display: block;
   overflow-wrap: anywhere;
-  margin-bottom: 20px;
 }
 #prefData p {
   line-height: 1.55;
@@ -2767,3 +2916,634 @@ dialog .inlineNotice {
 #moreHistory {
   margin: 8px auto;
 }
+
+/* Optional external phonemizer: compact, separate from ordinary speech controls. */
+#espeakCard { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 16px; }
+#espeakCard h3 { margin: 0 0 5px; font-size: 15px; }
+#espeakCard h3 small { font-weight: 500; margin-left: 8px; color: var(--secondary); }
+#espeakCard > small, #espeakPaths > small { display: block; overflow-wrap: anywhere; }
+#espeakPaths { margin: 8px 0; }
+#espeakPaths summary { cursor: pointer; }
+#espeakPaths label { display: block; margin: 10px 0; }
+#espeakPaths input { width: 100%; margin-top: 5px; }
+#espeakPaths .row { flex-wrap: wrap; gap: 7px; }
+#espeakResult, .dependencyNotice { display: block; overflow-wrap: anywhere; margin: 7px 0; }
+#espeakResult[data-kind="notice"] { color: var(--secondary); }
+.dependencyNotice small, .dependencyHint { color: var(--secondary); }
+.dependencyNotice button { margin-top: 5px; }
+
+/* Short, cancellable SHA checks without adding controls to ordinary rows. */
+.verifyProgress { margin: 8px 0; gap: 8px; flex-wrap: wrap; }
+.verifyProgress progress { flex: 1; min-width: 90px; }
+#integrityDetail:empty, [data-verification-slot]:empty { display: none; }
+
+/* Only shown for an unresolved journal, never on a normal installation. */
+#deletionRecovery { margin: 14px 0; border-top: 1px solid var(--line); padding-top: 12px; }
+#deletionRecovery[hidden] { display: none; }
+#deletionRecovery h3 { font-size: 15px; margin: 0 0 6px; }
+#deletionRecovery small { display: block; overflow-wrap: anywhere; margin: 5px 0; }
+#deletionRecovery details { margin: 8px 0; }
+#deletionRecovery .recoveryPath { border-bottom: 1px solid var(--line); padding: 5px 0; }
+.recoveryNotice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* A single Studio task selector, with a separate offline transcription draft. */
+.studioTaskButton{font:inherit;font-weight:700;gap:7px;white-space:nowrap;max-width:100%;padding:7px 8px;min-height:36px}
+.studioTaskButton svg{width:15px;height:15px}
+.studioTaskMobile,.asrMobileHead{display:none!important}
+.asrStudio{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain}
+.asrContent{max-width:720px;margin:0 auto;padding:24px;min-width:0;display:grid;gap:16px}
+#asrDraft{display:grid;gap:15px;min-width:0}
+.asrSection{padding:18px;border:1px solid var(--line);border-radius:14px;display:grid;gap:12px;min-width:0}
+.asrSection small,.asrRecent small{color:var(--secondary);overflow-wrap:anywhere}
+.asrFile,.asrTextLabel,.asrFields label{display:grid;min-width:0;gap:6px;color:var(--secondary);font-size:13px}
+.asrChooseFile{position:relative;display:flex;align-items:center;gap:8px;min-height:42px;width:max-content;max-width:100%;padding:8px 13px;border:1px solid var(--line);border-radius:11px;color:var(--ink);font-weight:600;cursor:pointer}
+.asrChooseFile input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.asrChooseFile:focus-within{outline:2px solid #809bd6;outline-offset:3px}
+.asrChooseFile:has(input:disabled){opacity:.5;cursor:default}
+.asrChooseFile svg{width:16px;height:16px}
+.asrSource{display:grid;gap:7px;min-width:0;overflow-wrap:anywhere}
+.asrSource audio{width:100%;max-width:100%;height:45px}
+.asrFields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:end}
+.asrFields label{margin:0}
+.asrFields select{width:100%;min-height:39px}
+.asrActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.asrActions button{min-height:42px}
+.asrMicArea{display:grid;gap:7px;min-width:0}
+.asrMicArea audio{width:100%;max-width:100%;height:45px}
+.asrMicRecording{color:#d15353;font-size:13px;font-weight:600}
+.asrSection output{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:var(--secondary)}
+#asrLoad[hidden],#asrConflict[hidden],#asrRecent[hidden]{display:none}
+#asrConflict details{margin-bottom:8px;max-width:100%;min-width:0}
+#asrConflict summary{cursor:pointer}
+#asrOtherText{max-height:10rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.asrSection output:empty{display:none}
+.asrError{color:#d15353!important}
+.asrTextLabel textarea{width:100%;min-width:0;max-width:100%;resize:vertical;min-height:130px;line-height:1.55;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:9px;color:var(--ink)}
+.asrTimestamps,.asrRecent{border-top:1px solid var(--line);padding-top:10px;font-size:13px;overflow-wrap:anywhere}
+.asrTimestamps summary,.asrRecent summary{cursor:pointer;padding:7px 0;font-weight:600}
+.asrTimestamp{display:grid;grid-template-columns:130px minmax(0,1fr);align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 0}
+.asrTimestamp button{padding:7px;font-size:12px;justify-content:flex-start;white-space:nowrap}
+.asrRecentRow{display:grid;justify-items:start;gap:4px;width:100%;text-align:left;overflow-wrap:anywhere;padding:10px 6px;border-bottom:1px solid var(--line)}
+.asrRecentRow span,.asrRecentRow small{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.mmTaskFilter{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--secondary);margin:7px 0 12px}
+.mmTaskFilter select{min-width:0;max-width:100%;padding:7px}
+@media (max-width:850px){
+  .asrMobileHead,.studioTaskMobile{display:flex!important}
+  .studioTaskMobile,#editBar .studioTaskMobile{min-height:44px;font-size:13px;max-width:100%}
+  .asrContent{padding:12px;gap:8px}
+  .asrSection{padding:13px;gap:10px}
+  .asrFields{grid-template-columns:minmax(0,1fr)}
+  .asrActions button,.asrChooseFile{min-height:44px}
+  .asrTimestamp{grid-template-columns:minmax(0,115px) minmax(0,1fr)}
+}
+
+/* The audio tool shares Studio's file workspace and uses genuine detected
+   intervals rather than a simulated waveform or a separate top-level tab. */
+#toolDraft{display:grid;min-width:0;gap:15px}
+.vadSummary{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.vadTimeline{height:20px;position:relative;background:var(--pale);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.vadTimeline i{position:absolute;height:100%;top:0;background:#7789aa;min-width:1px}
+.vadIntervals{display:grid;gap:2px;max-height:300px;overflow:auto;min-width:0}
+.vadInterval{display:flex;width:100%;min-height:44px;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px;font-size:13px;text-align:left}
+.vadInterval span{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+.vadInterval svg{width:14px;height:14px;flex-shrink:0}
+@media (max-width:390px){.vadInterval{font-size:12px;padding:7px 3px}.vadInterval small{white-space:nowrap}}
+
+
+
+.toolOperation{display:flex;align-items:center;gap:12px;margin:0 0 15px;min-width:0;font-size:13px;font-weight:600}
+.toolOperation select{max-width:100%;min-width:0;min-height:40px}
+#isolationDraft{display:grid;min-width:0;gap:15px}
+
+
+#diarDraft{display:grid;min-width:0;gap:15px}
+.diarTimeline{display:grid;gap:5px;min-width:0}
+.diarLane,.diarAxis{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:6px;min-width:0}
+.diarAxis>div{display:flex;justify-content:space-between;font-size:11px;color:var(--ink);opacity:.7}
+.diarSpeaker{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:6px;background:var(--pale);font-weight:700;font-size:12px;color:var(--ink);flex-shrink:0}
+[data-speaker="speaker_0"]{--speaker-color:#768ac5}[data-speaker="speaker_1"]{--speaker-color:#409d95}[data-speaker="speaker_2"]{--speaker-color:#c2874f}[data-speaker="speaker_3"]{--speaker-color:#ac79b0}[data-speaker="speaker_4"]{--speaker-color:#8f9c63}[data-speaker="speaker_5"]{--speaker-color:#c76f78}[data-speaker="speaker_6"]{--speaker-color:#688fae}[data-speaker="speaker_7"]{--speaker-color:#9692a0}
+.diarLane .vadTimeline i{background:var(--speaker-color)}
+.diarSpeaker{box-shadow:inset 0 -3px var(--speaker-color)}
+
+
+/* Explicit, model-scoped clone mode. Native select stays easy to operate on
+   touch/keyboard; its short visible explanation is not a hover-only tooltip. */
+.cloneModeField{display:grid;gap:6px;min-width:0;margin:10px 0;font-size:13px;font-weight:600}
+.cloneModeField select{width:100%;min-width:0;min-height:40px;font-weight:550}
+.cloneModeField small{color:var(--secondary);font-weight:550;line-height:1.4;overflow-wrap:anywhere}
+#sampling .cloneModeField{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:6px;margin:12px 0 14px}
+dialog .cloneModeField{margin:0 0 10px}
+[data-clone-mode][hidden]{display:none}
+@media (max-width:850px){.cloneModeField select{min-height:44px}}
+
+#similarityDraft{display:grid;min-width:0;gap:15px}
+.similarityClip{display:grid;min-width:0;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.similarityPair{display:grid;gap:8px;min-width:0;font-size:13px}
+.similarityPair span{display:flex;align-items:flex-start;gap:8px;overflow-wrap:anywhere;min-width:0}
+.similarityPair b{display:grid;place-items:center;min-width:22px;height:22px;background:var(--pale);border-radius:6px;flex-shrink:0}
+.similarityScore{font-size:36px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+
+/* History and read-only physical recording inventory share one navigation. */
+.historyModes{display:flex;gap:6px;margin-bottom:12px}
+.historyModes button{white-space:nowrap;min-width:0}
+.historyModes button[aria-pressed="true"]{background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-weight:700}
+#mediaLibraryScroll{padding-top:0}
+.mediaFilters{display:flex;gap:8px;align-items:center;margin-top:8px}
+.mediaFilters select{flex:1;min-width:0;max-width:280px}
+.mediaFilters button{white-space:nowrap}
+.mediaListStatus:not(:empty){display:block;color:var(--muted);padding:12px 0}
+.mediaLibrary .mediaFile{padding:14px 16px;margin-bottom:9px}
+.mediaFileRow{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.mediaFileInfo{min-width:0;display:grid;gap:3px}
+.mediaFileInfo strong,.mediaFileInfo small{overflow-wrap:anywhere;white-space:normal}
+.mediaFileInfo small{color:var(--muted)}
+.mediaFileInfo .mediaDetail{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mediaFileActions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 1 auto;min-width:0;max-width:60%}
+.mediaFileActions button{min-height:38px;white-space:nowrap}
+.mediaFileNotice:not([hidden]){display:block;color:var(--muted);margin-top:7px;overflow-wrap:anywhere}
+.mediaFile .mediaAudio{display:block;width:100%;margin-top:10px}
+.mediaVoiceChoices button span{display:grid;min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:start;flex:1}
+.mediaVoiceChoices button span small{font-size:10px;color:var(--muted)}
+.mediaVoiceChoices output:not(:empty){display:block;color:var(--muted);overflow-wrap:anywhere}
+.mediaVoiceChoices{max-height:min(65vh,460px);overflow:auto}
+#mediaMore{margin:12px auto}
+@media(max-width:620px){
+  .mediaFileRow{align-items:flex-start;flex-direction:column;gap:8px}
+  .mediaFileActions{width:100%;max-width:none;justify-content:flex-start}
+  .mediaFileActions button,.historyModes button,.mediaFilters button,.mediaFilters select{min-height:44px}
+  .mediaFileActions button{min-width:44px;padding-inline:9px}
+  .mediaLibrary .mediaFile{padding:12px}
+  .mediaFilters select{max-width:none}
+  .historyModes button{flex:1;justify-content:center}
+}
+
+/* Reuse the existing queue badge and dialog; only actual server counts. */
+#queueBadge{flex:none}
+#queueBadge .jobsCount{font-size:12px}
+#jobsOverviewNotice{display:block;color:var(--muted);margin:0 0 7px}
+#jobsOverview [hidden]{display:none!important}
+.jobsRecentTabs{display:flex;gap:6px;border-top:1px solid var(--line);padding-top:8px}
+.jobsRecentTabs button{flex:1;justify-content:center;min-width:0;white-space:nowrap}
+.jobsRecentTabs button[aria-pressed="true"]{background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
+.jobsRecentTabs b{font-size:11px;color:var(--muted)}
+#jobsOverview #jobs{max-height:min(58vh,560px)}
+.jobsSection{padding:10px 0}
+.jobsSection+.jobsSection{border-top:1px solid var(--line)}
+.jobsSection h3{margin:0;font-size:15px}
+.jobsSection>small,.jobsFooter{display:block;color:var(--muted);font-size:12px;line-height:1.45}
+.jobsSectionHead{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+.jobsRow.job{padding:9px 5px}
+/* Keep task names intact; when a long status cannot fit beside the name,
+   put it on the next line instead of squeezing either into word fragments. */
+.jobsRowHead{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:4px 10px}
+.jobsRowHead strong,.jobsState{min-width:0;max-width:100%;overflow-wrap:normal}
+.jobsName,.jobsRow small{min-width:0;overflow-wrap:anywhere}
+.jobsState{display:flex;align-items:center;gap:4px;font-size:12px;text-align:left}
+.jobsState svg{height:14px;width:14px;flex-shrink:0}
+.jobsName{display:block;margin-top:3px}
+.jobsRow small{color:var(--muted);margin-top:3px}
+.jobsRow .jobsUncertain{color:var(--secondary)}
+.jobsRow .jobsError{color:#d95562}
+.jobsEmpty{color:var(--muted);font-size:13px;margin:9px 5px}
+.jobsFooter{margin:8px 0 0}
+#jobsActiveMore,#jobsRecentMore,#jobsRetry{margin:7px 0 0}
+@media(max-width:600px){
+  #queueBadge{min-height:32px;min-width:32px;padding-inline:5px}
+  #queueBadge .jobsCount{font-size:11px}
+  .jobsSectionHead{flex-wrap:wrap}
+  #jobsOverview #jobs{max-height:58dvh}
+  #jobsActiveMore,#jobsRecentMore,#jobsRetry,.jobsRecentTabs button{min-height:44px}
+}
+
+/* Explicit cleaned-WAV handoff, no additional Studio workspace or runner. */
+.asrCleanedBadge{display:flex;align-items:center;gap:6px;color:var(--secondary);font-weight:600;overflow-wrap:anywhere}
+.asrCleanedBadge svg{width:15px;height:15px;flex-shrink:0}
+#isolationToAsr{white-space:normal;text-align:center;min-width:0}
+#isolationHandoffNotice[hidden]{display:none}
+@media(max-width:480px){#isolationToAsr{width:100%;justify-content:center;min-height:44px}}
+
+/* Local API metadata only; keep commands selectable and contained at 320px. */
+.diagnosticHead {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.diagnosticHead h2 {margin:0;}
+.diagnosticActions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.diagnosticChecked,.diagnosticNotice {color:var(--secondary);font-size:13px;overflow-wrap:anywhere;}
+.diagnosticContent {display:grid;gap:12px;margin:12px 0 16px;min-width:0;}
+.diagnosticCard,.diagnosticCommands {border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;}
+.diagnosticCard h3 {margin:0 0 10px;font-size:15px;}
+.diagnosticRows {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px 14px;margin:0;font-size:13px;}
+.diagnosticRows dt {color:var(--secondary);overflow-wrap:anywhere;}
+.diagnosticRows dd {margin:0;color:var(--ink);min-width:0;overflow-wrap:anywhere;}
+.diagnosticMono {font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;}
+.diagnosticCommands summary {cursor:pointer;padding:7px 0;}
+.diagnosticCommand {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;align-items:center;margin-top:12px;}
+.diagnosticCommand small {grid-column:1/-1;color:var(--secondary);}
+.diagnosticCommand code {padding:8px;background:var(--soft);border-radius:6px;min-width:0;}
+#prefDiagnostics button {min-height:44px;}
+.diagnosticNotice {display:block;min-height:0;}.diagnosticNotice:empty {margin:0;}
+@media (max-width:480px){.diagnosticRows {grid-template-columns:1fr;gap:4px;}.diagnosticRows dd {margin-bottom:5px;}.diagnosticCommand {grid-template-columns:1fr;}.diagnosticCommand button {justify-self:start;}}
+
+/* MeanVC2 uses the existing recording cards. Keep one column until a result
+   exists, then show input and output side by side only on wide screens. */
+#conversionDraft{display:grid;min-width:0;gap:15px}
+.conversionAdvanced label{margin:8px 0;max-width:230px}
+.conversionAdvanced input{min-width:0;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface)}
+.conversionWorkspace audio[hidden]{display:none}
+
+@media (max-width:850px){
+  .conversionWorkspace .toolOperation select,.conversionAdvanced input{min-height:44px}
+  .conversionAdvanced summary{min-height:44px;padding-block:12px}
+  #conversionRecent button{min-height:44px}
+}
+@media (max-width:360px){
+  .conversionWorkspace .toolOperation{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-bottom:8px}
+  .conversionWorkspace .toolOperation select{width:100%}
+}
+
+/* One compact dialogue-import toolbar and shared file/clipboard review. */
+.dialogueImportToolbar {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dialogueImportToolbar button {min-height:44px;white-space:normal;justify-content:center}
+.dialogueImportToolbar .pasteRulesButton {margin-left:0}
+.dialoguePastePrefs p,.dialoguePastePrefs small {color:var(--secondary);font-size:13px;overflow-wrap:anywhere;}
+#pasteRule-custom {width:100%;margin-bottom:8px;max-width:100%;}
+dialog[open]:has(#dialoguePastePreview) {width:min(850px,94vw);max-height:92dvh;overflow:hidden;padding:20px;display:flex;flex-direction:column}
+dialog:has(#dialoguePastePreview) header {flex-shrink:0}
+#dialoguePastePreview {display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;flex:1 1 auto;overflow:hidden}
+.importBody {display:grid;gap:14px;min-width:0;min-height:0;overflow:auto;align-content:start;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding-right:2px;}
+#dialoguePastePreview p {margin:0;overflow-wrap:anywhere;}
+#dialoguePastePreview h3 {font-size:14px;margin:0;}
+.importColumns,.importSetup,.importReview {display:grid;min-width:0;gap:14px;align-content:start}
+@media(min-width:760px){.importColumns {grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);align-items:start}}
+.importSource {display:flex;gap:6px 12px;flex-wrap:wrap;overflow-wrap:anywhere;align-items:baseline;}
+.importSource span,.importHint,.pasteNotice {color:var(--secondary);font-size:13px;overflow-wrap:anywhere;}
+.importFormat,.importVoiceGroups,.importEmpty,.importResult {display:grid;gap:8px;min-width:0;}
+.importFormat {grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:11px;padding:12px;}
+.importFormat:has(> .importField[hidden]) > .importField:first-child {grid-column:1/-1}
+.importFormat > .importHint,.importCommentSettings {grid-column:1/-1;}
+.importField {display:grid;gap:5px;min-width:0;font-size:13px;}
+.importField input,.importField select,.importGroup select {width:100%;min-width:0;min-height:44px;}
+.importField input {border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--surface);}
+.importCommentSettings {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:8px}
+.importCheck {display:flex;gap:8px;align-items:center;min-height:44px;font-size:13px;cursor:pointer}
+.importCheck input {flex-shrink:0;}
+.importGroupList {display:grid;gap:8px;min-width:0}
+#pasteRetryVoices {min-height:44px;justify-self:start}
+.importGroup {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4px 12px;border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.importGroupHead {display:flex;gap:6px 10px;flex-wrap:wrap;align-items:baseline;overflow-wrap:anywhere;min-width:0;}
+.importGroupHead small {color:var(--secondary);font-size:12px}
+.importGroup select {grid-column:2;grid-row:1/3;}
+.importGroup > small {font-size:12px;overflow-wrap:anywhere;min-width:0;}
+.pasteWarning {color:#925315;font-size:12px;}
+[data-theme="dark"] #dialoguePastePreview .pasteWarning {color:#efbd7c;}
+.importEmpty {border:1px solid var(--line);border-radius:10px;padding:10px}
+.pasteParts {display:grid;gap:8px;min-width:0;}
+.pastePart {border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:6px;min-width:0;}
+.pastePartHead {display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;overflow-wrap:anywhere;}
+.pastePartHead strong {font-size:13px;}.pastePartHead small {font-size:12px;min-width:0;overflow-wrap:anywhere;color:var(--secondary);}
+.pastePartHead .pasteWarning {color:#925315;}
+.pastePartText,.importRaw {white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;min-width:0;}
+.pastePartText {max-height:140px;overflow:auto;}
+.importSkipped {opacity:.78}
+.importDetails {min-width:0;}
+.importDetails summary {cursor:pointer;min-height:44px;padding:11px 0;font-size:13px;color:var(--secondary);overflow-wrap:anywhere}
+.importRaw {margin:0;background:var(--soft);border-radius:8px;padding:10px;max-height:200px;overflow:auto;color:var(--ink)}
+.pasteActions {display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center;flex-shrink:0;background:var(--surface);padding:10px 0 0;border-top:1px solid var(--line);z-index:1}
+.pasteActions .pasteNotice {grid-column:1/-1;}
+.pasteActions button {min-height:44px;white-space:normal;justify-content:center}
+#dialoguePastePreview [hidden] {display:none!important}
+@media (max-width:480px){
+  dialog[open]:has(#dialoguePastePreview) {padding:12px;max-height:94dvh;}
+  dialog:has(#dialoguePastePreview) header {margin-bottom:10px}
+  dialog:has(#dialoguePastePreview) header button {min-width:44px;min-height:44px;justify-content:center}
+  .importFormat,.importCommentSettings,.importGroup {grid-template-columns:minmax(0,1fr)}
+  .importGroup select {grid-column:1;grid-row:auto}
+  .pasteActions {grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  #pasteApply {grid-column:1/-1;}
+  .dialogueImportToolbar {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:4px;align-items:stretch}
+  .dialogueImportToolbar button {padding:7px;gap:5px;line-height:1.35;overflow-wrap:normal}
+  .dialogueImportToolbar .pasteRulesButton {min-width:44px;}
+  .dialogueImportToolbar .pasteRulesButton span {display:none;}
+}
+/* Separation remains a single file tool, with two independently playable
+   outputs. Keep the existing file-card vocabulary and narrow layouts. */
+#separationDraft{display:grid;min-width:0;gap:15px}
+.separationTrack{display:grid;gap:8px;min-width:0;padding:12px 0;border-top:1px solid var(--line)}
+.separationTrack audio{width:100%;max-width:100%;height:45px}
+.separationWorkspace audio[hidden]{display:none}
+
+@media(max-width:850px){
+  .separationWorkspace .toolOperation select,#separationRecent summary,#separationRecent button{min-height:44px}
+}
+@media(max-width:360px){
+  .separationWorkspace .toolOperation{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-bottom:8px}
+  .separationWorkspace .toolOperation select{width:100%}
+}
+
+/* Optional local reference transcription: same form, no extra task view. */
+.quickTranscript{display:grid;gap:6px;min-width:0}
+.quickTranscriptRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.quickTranscriptRow select{width:auto;min-width:0;max-width:180px;flex:0 1 180px}
+.quickTranscriptStatus{color:var(--muted);overflow-wrap:anywhere;line-height:1.5}
+.quickTranscriptStatus:empty,.quickTranscriptCancel[hidden]{display:none}
+@media(max-width:600px){.quickTranscriptRow button,.quickTranscriptRow select{min-height:44px}.quickTranscriptRow select{max-width:100%;min-width:min(100%,120px);flex:1 1 120px}}
+
+/* Single-file restoration: same calm Studio layout, no new navigation. */
+#restorationDraft{display:grid;min-width:0;gap:15px}
+.restorationWorkspace audio[hidden]{display:none}
+
+@media(max-width:600px){
+  .restorationWorkspace .toolOperation select,#restorationRecent summary,#restorationRecent button,.restorationWorkspace .asrActions button{min-height:44px}
+  .restorationWorkspace .toolOperation{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-bottom:8px}
+  .restorationWorkspace .toolOperation select{width:100%}
+}
+
+/* Only a durable unresolved native request adds this small recovery strip.
+   Its explicit confirmation never represents an automatic engine probe. */
+.generationRecoveryStrip{display:flex;align-items:flex-start;gap:8px 12px;flex-wrap:wrap;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--pale)}
+.generationRecoveryStrip>svg{width:18px;height:18px;flex-shrink:0;margin-top:2px;color:var(--secondary)}
+.generationRecoveryStrip>div{flex:1 1 180px;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
+.generationRecoveryStrip strong{font-size:13px}
+.generationRecoveryStrip small{color:var(--secondary);font-size:12px;line-height:1.45}
+.generationRecoveryStrip button{min-height:44px;max-width:100%;margin-left:auto;white-space:normal;text-align:center}
+.bar:has(.generationRecoveryStrip),.designer .row:has(.generationRecoveryStrip){flex-wrap:wrap;row-gap:6px}
+.bar>.generationRecoveryStrip,.designer .row>.generationRecoveryStrip{flex:0 0 100%;width:100%}
+.designer>.generationRecoveryStrip{margin:10px 0}
+#jobsRecoverySlot:empty{display:none}
+#jobsRecoverySlot:not(:empty){margin-bottom:10px}
+#go[data-action="recovery"]{min-height:44px;opacity:.72;cursor:default}
+.generationRecoveryConfirm{width:min(460px,94vw);max-height:90dvh;overflow:auto}
+.generationRecoveryConfirm h2{margin-bottom:12px}
+.generationRecoveryConfirm p{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.generationRecoveryConfirm form{display:grid;gap:12px}
+.generationRecoveryCheck{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:8px 0;font-size:13px;line-height:1.45}
+.generationRecoveryCheck input{flex-shrink:0;margin-top:3px}
+.generationRecoveryConfirm output{font-size:13px;color:var(--secondary);overflow-wrap:anywhere}
+.generationRecoveryConfirm output:empty{display:none}
+.generationRecoveryConfirm .row{justify-content:flex-end;flex-wrap:wrap}
+.generationRecoveryConfirm .row button{min-height:44px}
+@media(max-width:480px){.generationRecoveryStrip>div{flex-basis:calc(100% - 32px)}.generationRecoveryStrip button{margin-left:0}}
+
+/* Exact original-clock alignment, using existing Studio file cards. */
+#alignmentDraft{display:grid;min-width:0;gap:15px;}
+.alignmentTranscript{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:0;}
+.alignmentTimeline{height:20px;position:relative;background:var(--line);border-radius:5px;overflow:hidden;}
+.alignmentTimeline span{display:block;position:absolute;top:3px;bottom:3px;background:var(--accent);border-radius:2px;min-width:1px;}
+.alignmentClock{margin-top:-7px;}
+.alignmentWord{grid-template-columns:minmax(0,174px) minmax(0,1fr);}
+.alignmentWord button{min-height:44px;padding:7px 6px;gap:5px;font-variant-numeric:tabular-nums;}
+.alignmentWord button svg{flex:none;width:14px;height:14px;}
+.alignmentWord span{min-width:0;overflow-wrap:anywhere;}
+.alignmentWorkspace .toolOperation select,#alignmentLanguage,#alignmentRecent summary,#alignmentRecent button,.alignmentWorkspace .asrActions button{min-height:44px;}
+@media (max-width:380px){.alignmentWord{grid-template-columns:minmax(0,1fr);} .alignmentWord button{width:max-content;max-width:100%;}}
+
+/* Global task navigation uses one row per route, shared by expanded and
+   compact/mobile disclosure. Existing model and project controls stay put. */
+#navGroups{flex:1;min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:grid;align-content:start;gap:7px;padding:2px 3px 4px 0}
+#navGroups .navGroup{min-width:0}
+nav .navGroupToggle{width:100%;padding:8px 7px;min-height:38px;gap:6px;text-align:left;font-size:12.5px;font-weight:780}
+nav .navGroupToggle svg.lucide{width:17px;height:17px}
+.navGroupLabel{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navGroupShort,.navGroupNarrow{display:none}
+.navArrow{margin-left:auto;display:flex}
+.navArrow svg.lucide{width:14px;height:14px}
+.navGroupOpen .navArrow{transform:rotate(90deg)}
+nav .navParentActive{background:var(--soft);color:var(--ink)}
+nav .navRoute.selected,nav .navGroupToggle.navParentActive{box-shadow:inset 2px 0 #829aca}
+:root[data-theme="dark"] nav .navRoute.selected,:root[data-theme="dark"] nav .navGroupToggle.navParentActive{box-shadow:inset 2px 0 #a6bde7}
+.navGroupList{display:grid;gap:1px;min-width:0}
+.navGroupList[hidden]{display:none}
+.navPopupTitle{display:none}
+.navPopup .navPopupTitle{display:block;color:var(--muted);font-size:12px;font-weight:650;padding:7px 8px;overflow-wrap:anywhere}
+nav .navRoute{min-width:0;min-height:40px;text-align:left;padding:8px 12px;gap:8px}
+nav .navGroupList .navRoute{width:100%;font-size:12px;padding:7px 8px 7px 25px;min-height:34px}
+nav .navGroupList .navRoute svg.lucide{width:15px;height:15px}
+.navLabel{min-width:0;overflow-wrap:anywhere;text-align:left}
+nav [data-page="models"]{margin:0}
+nav #settings{margin-top:0}
+.mobileNavTask{display:none}
+main > header h1{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.navGroupList.navPopup{position:fixed;z-index:5;overflow:auto;overscroll-behavior:contain;max-height:calc(100dvh - 16px);padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:13px;box-shadow:0 12px 35px #18192525}
+@media(min-width:851px){
+  nav{padding-bottom:10px}
+  .compactNav #navGroups{overflow:visible;gap:4px;padding-right:0}
+  .compactNav nav .navGroupToggle{font-size:0;gap:0;min-height:44px;padding:8px;justify-content:center}
+  .compactNav .navGroupLabel,.compactNav .navArrow,.compactNav nav>.navRoute .navLabel{display:none}
+  .compactNav nav .navGroupToggle svg.lucide{width:21px;height:21px}
+  .compactNav .navPopup{width:244px}
+  .compactNav nav .navPopup .navRoute{font-size:13px;gap:8px;justify-content:flex-start;padding:8px;min-height:38px}
+}
+@media(max-width:850px){
+  nav{position:relative;padding:4px;gap:2px;align-items:stretch}
+  #navGroups{display:flex;flex-direction:row;align-items:stretch;justify-content:space-evenly;flex:1;gap:1px;overflow:visible;padding:0}
+  #navGroups .navGroup{flex:1}
+  nav .navGroupToggle{flex-direction:column;justify-content:center;min-height:50px;gap:3px;padding:4px 2px;font-size:10px;white-space:nowrap;font-weight:650}
+  nav .navGroupToggle svg.lucide{width:19px;height:19px}
+  .navGroupLabel,.navArrow{display:none}
+  .navGroupShort{display:block}
+  nav>.navRoute{min-width:48px;min-height:50px;flex-direction:column;justify-content:center;padding:4px 2px;font-size:10px;gap:3px}
+  nav #settings .navLabel{display:none}
+  .navGroupList.navPopup{max-height:calc(100dvh - 68px)}
+  nav .navPopup .navRoute{flex-direction:row;justify-content:flex-start;min-height:44px;padding:9px 12px;font-size:13px;gap:8px}
+  .mobileNavTask:not([hidden]){display:block;font-weight:750;font-size:13px;padding:0 8px 6px;min-width:0}
+}
+
+@media(min-width:851px) and (max-width:1130px){
+  body:not(.compactNav) nav .navGroupToggle{padding:8px 4px;gap:5px;font-size:12px}
+  body:not(.compactNav) nav .navGroupToggle svg.lucide{width:15px;height:15px}
+  body:not(.compactNav) .navArrow svg.lucide{width:12px;height:12px}
+  body:not(.compactNav) .navGroupLabel{display:none}
+  body:not(.compactNav) .navGroupNarrow{display:block;min-width:0;white-space:nowrap}
+}
+
+
+/* All eight file-tool workspaces share a genuine source/result-centered
+   form. DOM order is identical on narrow screens: source, model/settings,
+   result, then recent recordings. TTS/ASR and their guards are untouched. */
+.asrStudio:has(.toolLayout){container-type:inline-size;container-name:audioTool}
+.toolLayout{min-width:0;align-items:start}
+.toolLayout>.asrSection,.toolLayout>.toolRecentCard{min-width:0;overflow-wrap:anywhere}
+.toolSettingsCard .modelField{min-width:0}
+.toolSettingsCard .asrFields{grid-template-columns:minmax(0,1fr)}
+.toolSettingsCard .asrActions button{max-width:100%;white-space:normal;text-align:left}
+.toolSettingsCard output:not(:empty){border-top:1px solid var(--line);padding-top:10px}
+.toolUpload:not(.toolUploadEmpty){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px}
+.toolUploadEmpty .asrChooseFile{width:100%;min-height:84px;border-style:dashed;justify-content:center;text-align:center;background:var(--canvas)}
+.toolUploadEmpty .asrChooseFile:has(input:not(:disabled)):hover{background:var(--soft)}
+.toolWaveOverview{min-width:0;display:grid;gap:4px;}
+.toolWaveOverview[hidden]{display:none}
+.toolWaveOverview svg{display:block;width:100%;height:50px;border-radius:8px;background:var(--canvas);color:var(--secondary);}
+.toolWaveOverview svg[hidden]{display:none}
+.toolWaveOverview .toolWaveStatus:empty{display:none}
+.toolWaveAxis{stroke:var(--line);stroke-width:1}
+.toolWaveSignal{stroke:#8297bc;stroke-width:.7;stroke-linecap:round;fill:none}
+.toolWavePosition{stroke:#4e78c3;stroke-width:1;vector-effect:non-scaling-stroke;}
+:root[data-theme="dark"] .toolWaveSignal{stroke:#91a9d2}
+:root[data-theme="dark"] .toolWavePosition{stroke:#b3cbff}
+.toolPair{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+@container audioTool (min-width:730px){
+  .asrContent:has(.toolLayout){max-width:none;padding:20px 24px}
+  .toolLayout:has(.toolSourceCard){grid-template-columns:minmax(0,1fr) clamp(220px,24cqw,300px);column-gap:16px;row-gap:15px;}
+  .toolLayout>.toolSourceCard{grid-column:1;grid-row:1}
+  .toolLayout>.toolSettingsCard{grid-column:2;grid-row:1}
+  .toolLayout:has(.toolResultCard)>.toolSettingsCard{grid-row:1/span 2}
+  .toolLayout>.toolResultCard{grid-column:1;grid-row:2}
+  .toolLayout>.toolRecentCard{grid-column:1/-1}
+}
+@container audioTool (min-width:1000px){
+  .toolLayout .asrSection{padding:15px;gap:8px;}
+  .toolPair,.toolResultCard .similarityPair{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+  .toolPair>section,.toolPair>div{min-width:0}
+  .toolPair .similarityClip,.toolPair .separationTrack{gap:7px;padding:8px 0}
+  .toolWaveOverview svg{height:44px}
+}
+@media(max-width:850px){
+  .toolUploadEmpty .asrChooseFile{min-height:60px;}
+  .toolWaveOverview svg{height:44px}
+}
+
+/* Voice names identify a library label, not the physical recording ID. */
+.voiceIdentity{display:grid;gap:3px;min-width:0;margin:8px 0;color:var(--secondary)}
+.voiceIdentity code{font-size:12px;overflow-wrap:anywhere;user-select:text}
+[data-voice-name-hint],[data-voice-preview-requirement],#voiceDesignRequirement,.voiceSaveHint{display:block;color:var(--secondary);overflow-wrap:anywhere}
+[data-voice-name-hint]:empty,[data-voice-preview-requirement]:empty,#voiceDesignRequirement:empty{display:none}
+#voiceDesignRequirement{margin:8px 0 0}
+.cloneForm #cloneTest,.designer #go{white-space:normal;min-width:0}
+@media(max-width:850px){.cloneForm #cloneTest,.designer #go{min-height:44px}}
+/* Explicit, read-only model folder discovery report. */
+#modelScan{display:grid;gap:8px;margin:6px 0}
+#modelScan[hidden]{display:none}
+.modelScanBar{display:flex;align-items:center;gap:8px;min-width:0}
+.modelScanBar small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--secondary)}
+.modelScanBar button{min-height:44px;white-space:nowrap}
+#modelScanReport{border:1px solid var(--line);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
+#modelScanReport summary{cursor:pointer;padding:4px 0}
+#modelScanReport>small{display:block;color:var(--secondary);margin-bottom:5px}
+.modelScanRows{display:grid;gap:5px;max-height:240px;overflow:auto}
+.modelScanRows div{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:5px}
+.modelScanRows div span{min-width:0;overflow-wrap:anywhere}
+.modelScanRows div small{color:var(--secondary);flex-shrink:0;max-width:50%;overflow-wrap:anywhere}
+@media(max-width:600px){.modelScanBar{flex-wrap:wrap}.modelScanBar small{flex-basis:100%}.modelScanBar button{min-height:44px}.modelScanRows div{display:grid;gap:2px}.modelScanRows div small{max-width:100%}}
+
+.modelScanActions{display:flex;gap:6px;flex-shrink:0;min-width:0;max-width:100%;flex-wrap:wrap}
+.modelScanActions button{max-width:100%;flex:0 1 auto;min-width:0;white-space:normal}
+@media(max-width:600px){.modelScanActions{width:100%;flex-wrap:wrap}.modelScanActions button{flex:1 1 112px}}
+
+/* VAD/diar playback and exact interval list share one compact recording
+   panel. All other file tools retain their existing two-card layout. */
+.asrSource audio.markedToolAudio{display:none}
+.markedSourceHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;min-width:0}
+.markedSourceIdentity{display:grid;gap:3px;min-width:0}
+.markedSourceIdentity h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.markedSourceIdentity small,.markedSourceLimit{font-size:12px}
+.markedSourceHeading .markedSourceLimit{grid-column:1/-1}
+.markedSourceHeading .markedReplace{min-width:0}
+.markedSourceHeading .markedReplace .asrChooseFile{min-height:38px;padding:7px 10px;font-size:12px}
+.markedSourceCard .asrSource{gap:4px}
+.markedToolPlayer{gap:7px;min-width:0;--marked-accent:#5575b5}
+:root[data-theme="dark"] .markedToolPlayer{--marked-accent:#a8bee6}
+.markedToolPlayer [hidden],.markedIntervals [hidden]{display:none!important}
+.markedFrame{display:grid;gap:6px;min-width:0;padding:9px 10px 7px;border:1px solid var(--line);border-radius:11px;background:var(--canvas);--speaker-color:var(--marked-accent)}
+.markedFrame.hasSpeakers{padding-left:34px}
+.markedTracks{position:relative;display:grid;gap:3px;min-width:0}
+.markedPlot,.markedLaneTrack{position:relative;min-width:0;overflow:hidden}
+.markedPlot{height:72px;border-radius:4px;touch-action:pan-y;user-select:none}
+.markedPlot:focus-visible{outline:2px solid var(--marked-accent);outline-offset:3px}
+.markedToolPlayer .toolWaveGraph{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:transparent;pointer-events:none}
+.markedFrame.markedPlayable[data-kind="vad"].hasMarks .toolWaveGraph{height:calc(100% - 13px)}
+.markedToolPlayer .toolWaveSignal{stroke:#69717e;stroke-width:.73}
+:root[data-theme="dark"] .markedToolPlayer .toolWaveSignal{stroke:#b7beca}
+.markedToolPlayer .toolWavePosition{display:none}
+.markedRegions{position:absolute;inset:0;overflow:hidden}
+.markedRegion{display:block;position:absolute;top:0;bottom:0;min-width:1px;color:var(--speaker-color);overflow:hidden}
+.markedRegion::before{content:"";position:absolute;left:0;right:0;bottom:3px;height:7px;border-radius:3px;background:var(--speaker-color)}
+.markedFrame:not(.markedPlayable) .markedRegions{visibility:hidden}
+.markedFrame:not(.markedPlayable) .markedLanes{display:none}
+.markedFrame.hasSpeakers:not(.markedPlayable){padding-left:10px}
+.markedReady .markedPlot,.markedReady .markedLaneTrack{cursor:crosshair}
+.markedPlayable .markedRegion{cursor:pointer}
+.markedPlayable .markedRegion:hover::before,.markedRegion.selected::before{box-shadow:0 0 0 1px var(--ink);filter:saturate(1.2)}
+.markedLanes{display:grid;gap:2px;min-width:0}
+.markedLanes:empty{display:none}
+.markedLane{position:relative;display:block;height:19px}
+.markedLane .diarSpeaker{position:absolute;left:-25px;top:0;display:grid;place-items:center;min-width:20px;height:19px;font-size:11px;background:transparent;box-shadow:none;border:1px solid color-mix(in srgb,var(--speaker-color) 45%,var(--line));color:var(--ink);pointer-events:none}
+.markedLaneTrack{height:100%;border-radius:3px}
+.markedLaneTrack::before{content:"";position:absolute;top:50%;left:0;right:0;height:1px;background:var(--line);pointer-events:none}
+.markedLaneTrack .markedRegion::before{top:4px;bottom:4px;height:auto;background:var(--speaker-color);opacity:.85}
+.markedLaneTrack .markedRegion.selected::before,.markedLaneTrack .markedRegion:hover::before{opacity:1}
+.markedSelection{position:absolute;inset-block:1px;min-width:1px;border:1px solid var(--speaker-color);border-radius:3px;pointer-events:none;z-index:2;background:none}
+.markedCursor{position:absolute;top:0;bottom:0;width:1px;background:var(--ink);z-index:4;pointer-events:none;transform:translateX(-.5px);opacity:.78}
+.markedCursor::before{content:"";position:absolute;top:0;left:-3px;border-left:3.5px solid transparent;border-right:3.5px solid transparent;border-top:5px solid var(--ink)}
+.markedAxis>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-size:11px;color:var(--secondary);font-variant-numeric:tabular-nums}
+.markedAxis>div span:nth-child(2){text-align:center}.markedAxis>div span:last-child{text-align:right}
+.markedControls{display:flex;gap:8px;min-width:0;align-items:center;flex-wrap:wrap}
+.markedControls .markedPlay{display:grid;place-items:center;flex:none;width:36px;height:36px;min-width:36px;border-radius:50%;background:var(--ink);color:var(--surface);padding:0}
+.markedControls .markedPlay span{display:grid;place-items:center}
+.markedControls .markedPlay svg{height:16px;width:16px;background:none;color:inherit}
+.markedControls button:disabled{opacity:.5;cursor:default}
+.markedClock{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--secondary)}
+.markedScope{display:flex;gap:4px;align-items:center;margin-left:auto;max-width:100%;min-width:0;flex:0 1 auto;color:var(--secondary)}
+.markedScopeLabel{font-size:11px;line-height:1.35;overflow-wrap:anywhere;min-width:0;text-align:right;font-variant-numeric:tabular-nums}
+.markedWhole{display:flex;align-items:center;justify-content:space-between;gap:7px;max-width:100%;min-height:32px;padding:4px 7px;border:1px solid var(--line);border-radius:8px;background:var(--canvas);color:var(--ink);font-size:11px;line-height:1.25}
+.markedClipText{display:flex;gap:4px;min-width:0;flex-wrap:wrap;text-align:left;font-variant-numeric:tabular-nums}
+.markedClipTime{white-space:nowrap;color:var(--secondary)}
+.markedClipTime::before{content:"· ";color:var(--secondary)}
+.markedWhole svg{width:13px;height:13px;flex-shrink:0;background:none;color:var(--secondary)}
+.markedHint,.markedPlaybackError{line-height:1.35;overflow-wrap:anywhere;font-size:12px}
+.markedHint:empty,.markedPlaybackError:empty{display:none}
+.markedResult{display:grid;gap:6px;min-width:0;border-top:1px solid var(--line);padding-top:10px;margin-top:3px}
+.markedResultHead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.markedResultHead>div{display:grid;gap:3px;min-width:0}
+.markedResultHead h3{margin:0;font-size:14px}
+.markedResultHead small{font-size:12px}
+.markedResultStats{display:flex;flex-wrap:wrap;column-gap:10px;row-gap:2px;min-width:0}
+.markedResultStats small{white-space:nowrap}
+.markedExport{font-size:12px;padding:6px 9px;min-height:34px;flex-shrink:0}
+.markedIntervals{gap:0;max-height:270px}
+.markedIntervals .vadInterval{min-height:38px;padding:5px 8px;gap:6px;border-radius:6px}
+.markedIntervals .vadInterval.selected{background:var(--soft);box-shadow:inset 2px 0 var(--speaker-color,#6584c1)}
+.markedIntervals .markedRowContent{flex-wrap:nowrap;min-width:0;gap:7px;font-variant-numeric:tabular-nums}
+.markedIntervals .markedRowTime{overflow-wrap:anywhere;min-width:0}
+.markedIntervals .markedRowPlay,.markedIntervals .markedRowPause{display:grid;place-items:center;flex:none;width:16px;height:16px}
+.markedRetry,.markedMore{justify-self:start;max-width:100%;white-space:normal;text-align:left;min-height:36px}
+@container audioTool (min-width:730px){.toolLayout:has(>.markedSourceCard)>.toolSettingsCard{grid-row:1}}
+@media(max-width:850px){
+  .markedSourceHeading .markedReplace .asrChooseFile,.markedExport,.markedControls .markedPlay,.markedWhole,.markedRetry,.markedMore,.markedIntervals .vadInterval{min-height:44px}
+  .markedControls .markedPlay{height:44px;width:44px;min-width:44px}
+  .markedPlot{height:64px}
+  .markedLane{height:23px}
+  .markedLane .diarSpeaker{height:23px}
+}
+@media(max-width:390px){
+  .markedSourceHeading{column-gap:7px}.markedSourceIdentity h2{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  .markedControls{gap:6px}.markedScope.isExcerpt{flex:1 1 100px;justify-content:flex-end;margin-left:0}.markedWhole{gap:4px;padding-inline:5px}.markedClipText{display:grid;gap:2px}.markedClipTime{font-size:10px}.markedClipTime::before{content:none}
+  .markedIntervals .vadInterval{gap:4px;padding-inline:5px}.markedIntervals .markedRowContent{gap:4px}.markedIntervals .vadInterval small{font-size:11px}
+  .markedResultHead{gap:5px}.markedExport{padding-inline:7px;font-size:11px}
+}
+
+#updateBanner{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;padding:5px 12px;margin:0 10px 6px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)}
+#updateBanner[hidden]{display:none}
+#updateBanner>span,.updateBannerActions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#updateBanner svg{width:15px;height:15px;flex-shrink:0}
+#updateBanner button{min-height:28px;padding:3px 8px;font-size:12px;white-space:normal}
+#updateBanner button#updateDismiss{padding:4px}
+#prefUpdate{display:flex;flex-direction:column;gap:10px}
+.updateVersion{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.updateSettingsActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.updateSettingsActions button{white-space:normal;text-align:left;max-width:100%}
+.updateSettingsActions a{color:inherit;text-decoration:underline;font-size:12px}
+.updatePref{display:flex!important;justify-content:space-between;align-items:center;gap:10px}
+.updateNote{color:var(--secondary);font-size:12px;overflow-wrap:anywhere}
+#updateStateText{font-weight:600;overflow-wrap:anywhere}
+#updateProgressDialog{max-width:min(500px,calc(100vw - 32px));overflow-wrap:anywhere}
+#updateProgressDialog .row,.updatePendingCard .row{flex-wrap:wrap}
+#updateProgressDialog p,.updatePendingCard p{line-height:1.55}
+.updatePendingPage main{display:grid;place-items:center;min-height:100vh;padding:16px}
+.updatePendingCard{max-width:480px;width:100%;padding:20px;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
+@media(max-width:600px){#updateBanner{margin:0 8px 4px;padding:5px 8px}.updateBannerActions button,#updateProgressDialog button,.updateSettingsActions button{min-height:44px}}
+
+@container settingsPanel (min-width:720px){.prefNav:has(button[aria-controls="prefUpdate"]) button{white-space:normal;flex:1 1 92px}}
+.updatePendingPage main{padding:16px}
+
+#updateStateText{color:var(--ink)}
+#prefUpdate p{margin:0}
+@container settingsPanel (max-width:719px){.prefNav button[aria-controls="prefUpdate"]{grid-column:1/-1}}

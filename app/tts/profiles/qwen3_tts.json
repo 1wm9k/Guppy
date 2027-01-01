@@ -41,14 +41,25 @@
   },
   "variants": {
     "0.6B-Base": {
+      "streaming": true,
+      "streamTransport": "task_sse",
+      "streamCatalogId": "qwen3-tts-12hz-0.6b-base-q8_0",
       "adapter": "reference",
       "reference": "required",
+      "xVectorClone": true,
       "voiceGroup": "Qwen3-TTS Base"
     },
     "1.7B-Base": {
       "adapter": "reference",
       "reference": "required",
+      "xVectorClone": true,
       "voiceGroup": "Qwen3-TTS Base"
+    },
+    "0.6B-CustomVoice": {
+      "adapter": "builtin",
+      "speakersFrom": "1.7B-CustomVoice",
+      "defaultSpeaker": "ryan",
+      "alternate": "vivian"
     },
     "1.7B-CustomVoice": {
       "adapter": "builtin",

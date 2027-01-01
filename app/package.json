@@ -1,9 +1,10 @@
 {
   "name": "guppy",
-  "version": "1.4.3",
-  "description": "Local speech editor for nine TTS families with audio.cpp",
+  "version": "1.5.0",
+  "description": "Local speech editor for audio.cpp",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "keywords": [
     "tts",

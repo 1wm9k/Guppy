@@ -1,0 +1,17 @@
+{
+  "family": "sanotts",
+  "name": "sanoTTS",
+  "detector": "pinned-artifact",
+  "languages": ["ru"],
+  "adapter": "plain",
+  "dependency": "espeak",
+  "seedControl": false,
+  "perLine": true,
+  "samplingInOptions": true,
+  "parameters": {
+    "synthesisSpeed": {"default": 1, "min": 0.5, "max": 2}
+  },
+  "variants": {
+    "RU": {}
+  }
+}

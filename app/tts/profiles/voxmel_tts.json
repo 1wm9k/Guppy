@@ -1,0 +1,36 @@
+{
+  "family": "voxmel_tts",
+  "languages": [
+    "en",
+    "zh"
+  ],
+  "perLine": true,
+  "samplingInOptions": true,
+  "name": "VoxMel-TTS",
+  "adapter": "reference",
+  "reference": "optional",
+  "parameters": {
+    "num_inference_steps": {
+      "type": "integer",
+      "label": [
+        "Шаги синтеза",
+        "Inference steps"
+      ],
+      "min": 1,
+      "max": 64,
+      "step": 1,
+      "default": 32
+    },
+    "guidance_scale": {
+      "type": "number",
+      "label": [
+        "Сила CFG",
+        "Guidance scale"
+      ],
+      "min": 0,
+      "max": 8,
+      "step": 0.1,
+      "default": 3.5
+    }
+  }
+}

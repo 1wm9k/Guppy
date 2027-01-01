@@ -1,0 +1,46 @@
+{
+  "family": "moss_tts_nano",
+  "name": "MOSS-TTS-Nano",
+  "languages": [
+    "ar",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "fa",
+    "fr",
+    "hu",
+    "it",
+    "ja",
+    "ko",
+    "pl",
+    "pt",
+    "ru",
+    "sv",
+    "tr",
+    "zh"
+  ],
+  "adapter": "reference",
+  "perLine": true,
+  "samplingInOptions": true,
+  "reference": "optional",
+  "transcript": "optional",
+  "parameters": {
+    "temperature": {
+      "default": 1.7,
+      "min": 0.01
+    },
+    "top_p": {
+      "default": 0.8
+    },
+    "max_tokens": {
+      "default": 300,
+      "hint": [
+        "Максимум аудиокадров на фрагмент.",
+        "Maximum audio frames per segment."
+      ]
+    }
+  }
+}

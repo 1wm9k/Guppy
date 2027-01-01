@@ -85,10 +85,43 @@ export function launch(p, g, file) {
     ],
   };
 }
-export function pcmWave(pcm, rate) {
+// Guppy accepts integer PCM16 speech. Keep MOSS stereo samples interleaved:
+// treating them as mono would double duration and corrupt the channel layout.
+function waveChunk(wav, target) {
+  if (wav.toString("ascii", 0, 4) !== "RIFF" || wav.toString("ascii", 8, 12) !== "WAVE")
+    throw Error("Invalid WAV");
+  for (let i = 12; i + 8 <= wav.length;) {
+    const size = wav.readUInt32LE(i + 4), start = i + 8;
+    if (size > wav.length - start) break;
+    if (wav.toString("ascii", i, i + 4) === target)
+      return wav.subarray(start, start + size);
+    i = start + size + (size % 2);
+  }
+  throw Error("Missing WAV " + target);
+}
+
+export function waveFormat(wav) {
+  const fmt = waveChunk(wav, "fmt ");
+  if (fmt.length < 16 || fmt.readUInt16LE(0) !== 1 || fmt.readUInt16LE(14) !== 16)
+    throw Error("Expected PCM16 dialogue audio");
+  const channels = fmt.readUInt16LE(2), rate = fmt.readUInt32LE(4);
+  if (![1, 2].includes(channels) || rate < 8000 || rate > 192000 ||
+      fmt.readUInt16LE(12) !== channels * 2 || fmt.readUInt32LE(8) !== rate * channels * 2)
+    throw Error("Invalid PCM format");
+  return { rate, channels };
+}
+
+export function turnAudio(wav) {
+  const format = waveFormat(wav), pcm = waveChunk(wav, "data");
+  if (!pcm.length || pcm.length % (format.channels * 2))
+    throw Error("Incomplete PCM frame");
+  return { ...format, pcm };
+}
+
+export function pcmWave(pcm, rate, channels = 1) {
   if (
     !pcm.length ||
-    pcm.length % 2 ||
+    ![1, 2].includes(channels) || pcm.length % (2 * channels) ||
     !Number.isInteger(rate) ||
     rate < 8000 ||
     rate > 192000
@@ -100,10 +133,10 @@ export function pcmWave(pcm, rate) {
   h.write("WAVEfmt ", 8);
   h.writeUInt32LE(16, 16);
   h.writeUInt16LE(1, 20);
-  h.writeUInt16LE(1, 22);
+  h.writeUInt16LE(channels, 22);
   h.writeUInt32LE(rate, 24);
-  h.writeUInt32LE(rate * 2, 28);
-  h.writeUInt16LE(2, 32);
+  h.writeUInt32LE(rate * 2 * channels, 28);
+  h.writeUInt16LE(2 * channels, 32);
   h.writeUInt16LE(16, 34);
   h.write("data", 36);
   h.writeUInt32LE(pcm.length, 40);

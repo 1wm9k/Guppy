@@ -1,0 +1,26 @@
+{
+  "family": "sopro_tts",
+  "name": "Sopro V2 Turbo",
+  "languages": [
+    "en",
+    "pt",
+    "fr",
+    "de"
+  ],
+  "adapter": "reference",
+  "perLine": true,
+  "reference": "required",
+  "transcript": false,
+  "samplingInOptions": true,
+  "parameters": {
+    "language": {
+      "type": "select",
+      "label": [
+        "Язык речи",
+        "Speech language"
+      ],
+      "choices": "supported",
+      "default": "en"
+    }
+  }
+}

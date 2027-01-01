@@ -1,0 +1,170 @@
+{
+  "family": "libra_tts",
+  "languages": [
+    "en",
+    "zh",
+    "ja",
+    "ko",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pt",
+    "ru",
+    "ar",
+    "hi",
+    "pa",
+    "bn",
+    "ur",
+    "id"
+  ],
+  "perLine": true,
+  "samplingInOptions": true,
+  "name": "Libra-TTS",
+  "adapter": "builtin",
+  "defaultSpeaker": "libra_tts_nina",
+  "alternate": "libra_tts_omar",
+  "speakers": {
+    "libra_tts_nina": {
+      "name": "Nina",
+      "voiceId": "nina",
+      "hue": 0,
+      "female": true
+    },
+    "libra_tts_sofia": {
+      "name": "Sofia",
+      "voiceId": "sofia",
+      "hue": 137,
+      "female": true
+    },
+    "libra_tts_aliya": {
+      "name": "Aliya",
+      "voiceId": "aliya",
+      "hue": 274,
+      "female": true
+    },
+    "libra_tts_omar": {
+      "name": "Omar",
+      "voiceId": "omar",
+      "hue": 51,
+      "female": false
+    },
+    "libra_tts_jon": {
+      "name": "Jon",
+      "voiceId": "jon",
+      "hue": 188,
+      "female": false
+    },
+    "libra_tts_bob": {
+      "name": "Bob",
+      "voiceId": "bob",
+      "hue": 325,
+      "female": false
+    },
+    "libra_tts_maya": {
+      "name": "Maya",
+      "voiceId": "maya",
+      "hue": 102,
+      "female": true
+    },
+    "libra_tts_sam": {
+      "name": "Sam",
+      "voiceId": "sam",
+      "hue": 239,
+      "female": false
+    }
+  },
+  "parameters": {
+    "language": {
+      "type": "select",
+      "label": [
+        "Язык речи",
+        "Speech language"
+      ],
+      "choices": "languages",
+      "default": "auto"
+    },
+    "style": {
+      "type": "select",
+      "label": [
+        "Стиль речи",
+        "Speaking style"
+      ],
+      "choices": [
+        "",
+        "warm",
+        "cheerful",
+        "excited",
+        "sad",
+        "frightened",
+        "calm",
+        "serious",
+        "wry",
+        "tender",
+        "whispering",
+        "dramatic",
+        "documentary"
+      ],
+      "default": "",
+      "labels": {
+        "": [
+          "По умолчанию",
+          "Default"
+        ],
+        "warm": [
+          "Тепло",
+          "Warm"
+        ],
+        "cheerful": [
+          "Весело",
+          "Cheerful"
+        ],
+        "excited": [
+          "Восторженно",
+          "Excited"
+        ],
+        "sad": [
+          "Грустно",
+          "Sad"
+        ],
+        "frightened": [
+          "Испуганно",
+          "Frightened"
+        ],
+        "calm": [
+          "Спокойно",
+          "Calm"
+        ],
+        "serious": [
+          "Серьёзно",
+          "Serious"
+        ],
+        "wry": [
+          "Иронично",
+          "Wry"
+        ],
+        "tender": [
+          "Нежно",
+          "Tender"
+        ],
+        "whispering": [
+          "Шёпотом",
+          "Whispering"
+        ],
+        "dramatic": [
+          "Драматично",
+          "Dramatic"
+        ],
+        "documentary": [
+          "Документальный",
+          "Documentary"
+        ]
+      },
+      "omitWhenEmpty": true
+    },
+    "temperature": {
+      "default": 0.5,
+      "min": 0.01
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "family": "gradium_phonon",
+  "name": "Gradium Phonon",
+  "detector": "pinned-artifact",
+  "languages": ["en"],
+  "adapter": "plain",
+  "perLine": true,
+  "samplingInOptions": true,
+  "parameters": {},
+  "variants": {
+    "31M-English": {}
+  }
+}

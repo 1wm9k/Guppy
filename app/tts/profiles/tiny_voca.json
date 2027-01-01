@@ -1,0 +1,34 @@
+{
+  "family": "tiny_voca",
+  "name": "tiny-voca",
+  "languages": [
+    "en"
+  ],
+  "adapter": "builtin",
+  "backend": "cpu",
+  "perLine": true,
+  "samplingInOptions": true,
+  "defaultSpeaker": "tiny_voca_M2",
+  "alternate": "tiny_voca_F2",
+  "speakers": {
+    "tiny_voca_M2": {
+      "name": "M2",
+      "voiceId": "M2",
+      "female": false,
+      "language": "en",
+      "hue": 185
+    },
+    "tiny_voca_F2": {
+      "name": "F2",
+      "voiceId": "F2",
+      "female": true,
+      "language": "en",
+      "hue": 38
+    }
+  },
+  "parameters": {
+    "synthesisSpeed": {
+      "default": 1
+    }
+  }
+}

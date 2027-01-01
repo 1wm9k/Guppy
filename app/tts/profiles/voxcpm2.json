@@ -39,6 +39,7 @@
   "design": true,
   "style": true,
   "reference": "optional",
+  "ultimateClone": true,
   "parameters": {
     "num_inference_steps": {
       "type": "integer",

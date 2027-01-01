@@ -1,4 +1,4 @@
-import { languages } from "./tts/registry.mjs";
+import { languages } from "./model-profiles.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { catalog } from "./download.mjs";
@@ -19,6 +19,7 @@ async function readJson(url) {
 
 // Only extend existing adapters and trusted HF repositories. Never replace
 // pinned filenames or hashes, including files with a pending download.
+// Native package IDs, directories and nested assets are bundled-only metadata.
 function additions(rows) {
   if (!Array.isArray(rows) || rows.length > 512) throw Error("Invalid catalog");
   const extra = [];
@@ -36,7 +37,7 @@ function additions(rows) {
       size <= 0 ||
       !bundled.some(
         (c) =>
-          !c.assets && c.family === family &&
+          !c.assets && !c.pinnedArtifact && c.family === family &&
           c.variant === variant &&
           source(c) === source({ url }),
       ) ||

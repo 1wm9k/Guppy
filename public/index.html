@@ -35,16 +35,7 @@
           <i data-lucide="panel-left"></i>
         </button>
       </div>
-      <button data-page="speech">
-        <i data-lucide="audio-lines"></i>Текст в речь
-      </button>
-      <button data-page="design">
-        <i data-lucide="wand-sparkles"></i>Создать голос
-      </button>
-      <button data-page="library">
-        <i data-lucide="library"></i>Голоса<span id="total"></span>
-      </button>
-      <button data-page="history"><i data-lucide="history"></i>История</button>
+      <div id="navGroups"></div>
       <button data-page="models"><i data-lucide="boxes"></i>Модели</button>
       <button id="settings" data-page="settings">
         <i data-lucide="settings"></i>Настройки
@@ -58,6 +49,7 @@
         ><button id="modelState" hidden></button>
         <div id="actions"></div>
       </header>
+      <div id="mobileNavTask" class="mobileNavTask" hidden></div>
       <section id="workspace"></section>
       <div id="player"></div>
     </main>

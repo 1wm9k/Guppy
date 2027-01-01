@@ -1,0 +1,25 @@
+{
+  "family": "pocket_tts",
+  "name": "PocketTTS",
+  "detector": "pinned-artifact",
+  "languages": ["en"],
+  "adapter": "hybrid",
+  "reference": "optional",
+  "transcript": false,
+  "voiceField": "voice",
+  "perLine": true,
+  "samplingInOptions": true,
+  "defaultSpeaker": "pocket_tts_alba",
+  "speakers": {
+    "pocket_tts_alba": {
+      "name": "Alba",
+      "voiceId": "alba",
+      "language": "en",
+      "hue": 187
+    }
+  },
+  "parameters": {},
+  "variants": {
+    "English": {}
+  }
+}

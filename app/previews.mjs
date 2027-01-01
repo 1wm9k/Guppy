@@ -1,4 +1,4 @@
-import { profileFor } from "./tts/registry.mjs";
+import { profileFor } from "./model-profiles.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";

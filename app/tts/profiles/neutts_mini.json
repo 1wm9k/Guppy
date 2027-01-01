@@ -1,0 +1,207 @@
+{
+  "family": "neutts_mini",
+  "languages": [
+    "en",
+    "de",
+    "es",
+    "fr",
+    "it",
+    "ja",
+    "ko",
+    "pt",
+    "zh"
+  ],
+  "perLine": true,
+  "samplingInOptions": true,
+  "name": "NeuTTS Mini 1",
+  "adapter": "hybrid",
+  "reference": "optional",
+  "defaultSpeaker": "neutts_mini_amelia",
+  "alternate": "neutts_mini_oscar",
+  "speakers": {
+    "neutts_mini_amelia": {
+      "name": "Amelia",
+      "voiceId": "amelia",
+      "hue": 0,
+      "language": "en",
+      "female": true
+    },
+    "neutts_mini_oscar": {
+      "name": "Oscar",
+      "voiceId": "oscar",
+      "hue": 137,
+      "language": "en",
+      "female": false
+    },
+    "neutts_mini_jonas": {
+      "name": "Jonas",
+      "voiceId": "jonas",
+      "hue": 274,
+      "language": "de",
+      "female": false
+    },
+    "neutts_mini_lena": {
+      "name": "Lena",
+      "voiceId": "lena",
+      "hue": 51,
+      "language": "de",
+      "female": true
+    },
+    "neutts_mini_felix": {
+      "name": "Felix",
+      "voiceId": "felix",
+      "hue": 188,
+      "language": "de",
+      "female": false
+    },
+    "neutts_mini_lucia": {
+      "name": "Lucia",
+      "voiceId": "lucia",
+      "hue": 325,
+      "language": "es",
+      "female": true
+    },
+    "neutts_mini_carmen": {
+      "name": "Carmen",
+      "voiceId": "carmen",
+      "hue": 102,
+      "language": "es",
+      "female": true
+    },
+    "neutts_mini_diego": {
+      "name": "Diego",
+      "voiceId": "diego",
+      "hue": 239,
+      "language": "es",
+      "female": false
+    },
+    "neutts_mini_camille": {
+      "name": "Camille",
+      "voiceId": "camille",
+      "hue": 16,
+      "language": "fr",
+      "female": true
+    },
+    "neutts_mini_chloe": {
+      "name": "Chloe",
+      "voiceId": "chloe",
+      "hue": 153,
+      "language": "fr",
+      "female": true
+    },
+    "neutts_mini_louis": {
+      "name": "Louis",
+      "voiceId": "louis",
+      "hue": 290,
+      "language": "fr",
+      "female": false
+    },
+    "neutts_mini_wei": {
+      "name": "Wei",
+      "voiceId": "wei",
+      "hue": 67,
+      "language": "zh",
+      "female": false
+    },
+    "neutts_mini_mei": {
+      "name": "Mei",
+      "voiceId": "mei",
+      "hue": 204,
+      "language": "zh",
+      "female": true
+    },
+    "neutts_mini_hao": {
+      "name": "Hao",
+      "voiceId": "hao",
+      "hue": 341,
+      "language": "zh",
+      "female": false
+    },
+    "neutts_mini_giulia": {
+      "name": "Giulia",
+      "voiceId": "giulia",
+      "hue": 118,
+      "language": "it",
+      "female": true
+    },
+    "neutts_mini_marco": {
+      "name": "Marco",
+      "voiceId": "marco",
+      "hue": 255,
+      "language": "it",
+      "female": false
+    },
+    "neutts_mini_haruka": {
+      "name": "Haruka",
+      "voiceId": "haruka",
+      "hue": 32,
+      "language": "ja",
+      "female": true
+    },
+    "neutts_mini_kenji": {
+      "name": "Kenji",
+      "voiceId": "kenji",
+      "hue": 169,
+      "language": "ja",
+      "female": false
+    },
+    "neutts_mini_minji": {
+      "name": "Minji",
+      "voiceId": "minji",
+      "hue": 306,
+      "language": "ko",
+      "female": true
+    },
+    "neutts_mini_junho": {
+      "name": "Junho",
+      "voiceId": "junho",
+      "hue": 83,
+      "language": "ko",
+      "female": false
+    },
+    "neutts_mini_rafael": {
+      "name": "Rafael",
+      "voiceId": "rafael",
+      "hue": 220,
+      "language": "pt",
+      "female": false
+    },
+    "neutts_mini_beatriz": {
+      "name": "Beatriz",
+      "voiceId": "beatriz",
+      "hue": 357,
+      "language": "pt",
+      "female": true
+    }
+  },
+  "parameters": {
+    "language": {
+      "type": "select",
+      "label": [
+        "Язык речи",
+        "Speech language"
+      ],
+      "choices": [
+        "",
+        "en",
+        "de",
+        "es",
+        "fr",
+        "zh",
+        "it",
+        "ja",
+        "ko",
+        "pt"
+      ],
+      "default": "",
+      "omitWhenEmpty": true,
+      "labels": {
+        "": [
+          "По голосу (EN для клона)",
+          "By voice (EN for clone)"
+        ]
+      },
+      "languageNames": true
+    }
+  }
+}

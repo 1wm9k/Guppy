@@ -1,55 +1,75 @@
-<!doctype html><meta charset="utf-8" /><title>Guppy</title
-><link rel="icon" href="/favicon.png" />
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Guppy</title>
+<link rel="icon" href="/favicon.png" />
 <style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
   body {
-    color-scheme: light dark;
     background: Canvas;
     color: CanvasText;
-    font: 16px/1.55 system-ui;
+    font: 15px/1.45 system-ui;
     max-width: 560px;
-    margin: 10vh auto;
-    padding: 24px;
+    margin: clamp(12px, 4vh, 36px) auto;
+    padding: 16px 20px;
   }
-  input,
-  button,
-  select {
-    padding: 10px;
+  header, .path { display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 24px; margin: 0; }
+  p { margin: 10px 0; overflow-wrap: anywhere; }
+  label { display: block; margin: 12px 0 5px; }
+  input, button, select {
+    padding: 9px 10px;
     border: 1px solid #8886;
-    border-radius: 10px;
+    border-radius: 9px;
     font: inherit;
+    min-height: 42px;
   }
-  div {
-    display: flex;
-    gap: 8px;
+  select, progress { width: 100%; }
+  input { flex: 1; min-width: 0; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid #9a76e0;
+    outline-offset: 2px;
   }
-  input,
-  progress {
+  #browse { flex: 0 0 42px; }
+  #start {
+    background: #7652b8;
+    color: #fff;
+    font-weight: 600;
     width: 100%;
-    min-width: 0;
+    border-color: transparent;
+    margin-top: 6px;
   }
-  button {
-    cursor: pointer;
-  }
+  section { display: grid; gap: 8px; }
   progress {
     display: block;
-    margin: 4px 0 14px;
+    height: 8px;
+    margin-top: 4px;
     accent-color: #8860cc;
   }
-  #error {
-    color: #eb596a;
-    overflow-wrap: anywhere;
+  #repair {
+    border: 1px solid #8885;
+    border-radius: 9px;
+    background: color-mix(in srgb, CanvasText 5%, Canvas);
+    padding: 9px 11px;
+    font-size: 14px;
   }
+  #error { color: #bd354b; font-size: 14px; }
+  #error.neutral { color: CanvasText; opacity: .76; }
+  @media (prefers-color-scheme: dark) { #error { color: #ff8290; } }
+  @media (max-width: 420px) { body { padding: 12px 16px; } }
 </style>
-<img width="60" src="/favicon.svg" />
-<h2>Guppy</h2>
+<header><img width="48" height="48" src="/favicon.svg" alt="" /><h1>Guppy</h1></header>
 <p id="note"></p>
-<select id="backend"></select>
-<p id="folder"></p>
-<div><input id="dir" /><button id="browse">…</button></div>
-<p id="info"></p>
+<select id="backend" aria-label="Backend"></select>
+<label id="folder" for="dir"></label>
+<div class="path"><input id="dir" /><button id="browse" type="button">…</button></div>
+<p id="info" role="status"></p>
 <section></section>
-<p id="error"></p>
-<button id="start"></button>
+<p id="repair" hidden></p>
+<button id="start" type="button"></button>
+<p id="error" role="status" hidden></p>
 <script>
   const $ = (s) => document.querySelector(s),
     t = (r, e) => (navigator.language.startsWith("ru") ? r : e),
@@ -59,9 +79,55 @@
     "Node.js stays beside Guppy. Choose a folder for FFmpeg and audio.cpp. Select your model separately after setup.",
   );
   $("#folder").textContent = t("Папка компонентов", "Component folder");
+  $("#backend").setAttribute("aria-label", t("Тип вычислений", "Backend"));
+  $("#browse").setAttribute("aria-label", t("Выбрать папку", "Choose folder"));
+  $("#repair").textContent = t(
+    "Без скачанных архивов потребуется интернет. Модели, история и настройки сохранятся; старые компоненты не удаляются.",
+    "Internet is required if the archives are not cached. Models, history and settings are kept; old components are not deleted.",
+  );
+  const components={ffmpeg:"FFmpeg",audio:"audio.cpp",cuda:"CUDA"};
+  // Installer joins per-group diagnostics with semicolons. Split only before
+  // known diagnostic prefixes, not inside paths or a single error message.
+  const reasonBoundary=/;\s+(?=(?:Legacy runtime|Runtime |Missing or unsafe runtime|Unsafe runtime|Outdated runtime|Invalid runtime|Incomplete runtime|Unsupported runtime))/;
+  function localizeReason(message) {
+    const reasons = [
+      [/^(?:Legacy runtime|Runtime) is not verified; installation required$/, "Старые компоненты не прошли проверку.", "Existing components are not verified.", true],
+      [/^Runtime (?:marker|file) integrity check failed$/, "Нарушена целостность компонентов.", "Component integrity check failed.", true],
+      [/^Outdated runtime marker$/, "Требуется проверенная версия компонентов.", "A verified version of the components is required.", true],
+      [/^Missing or unsafe runtime marker$/, "Нет подтверждения целостности компонентов.", "Component integrity record is missing or unsafe.", true],
+      [/^Runtime binary is not executable: (.+)$/, "Нет прав на запуск: $1", "Executable permission missing: $1", true],
+      [/^Missing or unsafe runtime file: (.+)$/, "Отсутствует или небезопасен файл: $1", "Missing or unsafe component file: $1", true],
+      [/^Invalid runtime file: (.+)$/, "Повреждён файл: $1", "Invalid component file: $1", true],
+      [/^Unsafe runtime directory$/, "Небезопасная папка компонентов.", "Unsafe component directory.", true],
+      [/^Incomplete model_specs directory$/, "Не хватает спецификаций моделей.", "Model specifications are incomplete.", true],
+      [/^Unsafe runtime link: (.+)$/, "Небезопасная ссылка: $1", "Unsafe component link: $1", true],
+      [/^Runtime file changed: (.+)$/, "Изменился файл: $1", "Component file changed: $1", true],
+      [/^Cancelled(?: \/ Отменено)?$/, "Отменено", "Cancelled", true],
+      [/^Not enough disk space(?: \/ Недостаточно места)?$/, "Недостаточно места", "Not enough disk space", false],
+      [/^Incomplete download$/, "Скачивание не завершено", "Incomplete download", false],
+      [/^Incomplete installation$/, "Установка не завершена", "Incomplete installation", false],
+      [/^Check path and backend$/, "Проверьте папку и тип вычислений", "Check path and backend", false],
+      [/^SHA-256 mismatch: (.+) \(partial retained; move it before retrying\)$/, "Контрольная сумма не совпала. Переместите файл перед повтором: $1", "Checksum mismatch. Move the retained file before retrying: $1", false],
+      [/^Unsafe runtime partial file: (.+)$/, "Небезопасный временный файл: $1", "Unsafe temporary file: $1", false],
+      [/^Runtime binary check failed: (.+)$/s, "Не удалось запустить компонент: $1", "Component failed to start: $1", false],
+    ];
+    for (const [pattern,ru,en,neutral] of reasons) {
+      if(pattern.test(message))return {text:message.replace(pattern,t(ru,en)),neutral};
+    }
+    return {text:message,neutral:false};
+  }
+  function showError(value) {
+    const reasons=String(value||"").split(reasonBoundary).map(s=>s.trim()).filter(Boolean).map(localizeReason);
+    const text=[...new Set(reasons.map(r=>r.text))].join(" · ");
+    const error=$("#error");
+    error.textContent=text;
+    error.hidden=!text;
+    error.classList.toggle("neutral",reasons.every(r=>r.neutral));
+  }
   let busy = false,
     stamp = 0,
-    base = 0;
+    base = 0,
+    checking = false;
   async function api(body, url = "/api/install") {
     const r = await fetch(
       url,
@@ -94,38 +160,37 @@
     $("#browse").disabled = $("#dir").disabled = busy;
     $("#start").textContent = busy
       ? t("Отменить", "Cancel")
-      : t("Установить", "Install");
-    $("#error").textContent = d.error;
+      : d.repair ? t("Восстановить компоненты", "Repair components") : t("Установить", "Install");
+    $("#repair").hidden = !d.repair || busy;
+    showError(d.error);
     let left = d.items.reduce((s, i) => s + i.size - i.done, 0);
-    if (!stamp || !busy) {
+    if (!stamp || !busy || checking!==Boolean(d.checking)) {
       stamp = Date.now();
       base = left;
     }
+    checking=Boolean(d.checking);
     let speed = ((base - left) * 1000) / (Date.now() - stamp + 1);
     $("#info").textContent =
       t("Осталось ", "Remaining ") +
       mb(left) +
-      (busy
+      (d.checking
+        ? t(" · Проверка компонентов", " · Checking components")
+        : busy
         ? speed > 0 && left
           ? " · " + mb(speed) + "/s · ~" + Math.ceil(left / speed) + " s"
           : t(" · Проверка и установка", " · Checking and installing")
         : t(" · Нужно места ", " · Space required ") + mb(d.required));
-    $("section").innerHTML = d.items
-      .map(
-        (i) =>
-          i.key +
-          " · " +
-          mb(i.done) +
-          " / " +
-          mb(i.size) +
-          (i.verified ? " ✓" : "") +
-          '<progress max="' +
-          i.size +
-          '" value="' +
-          i.done +
-          '"></progress>',
-      )
-      .join("");
+    $("section").replaceChildren(...d.items.map(i=>{
+      const row=document.createElement("article");
+      const name=components[i.key]||i.key;
+      row.textContent=name+" · "+mb(i.done)+" / "+mb(i.size)+(i.verified?" ✓":"");
+      const progress=document.createElement("progress");
+      progress.max=i.size;
+      progress.value=i.done;
+      progress.setAttribute("aria-label",name);
+      row.append(progress);
+      return row;
+    }));
   }
   async function request(action) {
     try {
@@ -137,7 +202,7 @@
         ),
       );
     } catch (e) {
-      $("#error").textContent = e.message;
+      showError(e.message);
     }
   }
   $("#browse").onclick = async () => {
@@ -148,7 +213,7 @@
         request("plan");
       }
     } catch (e) {
-      $("#error").textContent = e.message;
+      showError(e.message);
     }
   };
   $("#dir").onchange = () => request("plan");

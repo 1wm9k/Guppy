@@ -16,6 +16,15 @@ const repoOf = (c) =>
 const statsOf = (c) => directoryData?.stats[repoOf(c)];
 const langsOf = (c) => itemProfile(c).languages;
 const labels = () => ({
+  asr: tr("Расшифровка", "Transcribe"),
+  vad: tr("Детекция речи", "Speech detection"),
+  s2s: tr("Изоляция голоса", "Voice isolation"),
+  diar: tr("Разметка спикеров", "Speaker diarization"),
+  spk: tr("Сходство голосов", "Voice similarity"),
+  vc: conversionLabel(),
+  sep: separationLabel(),
+  restore: restorationLabel(),
+  align: alignmentLabel(),
   clone: tr("Клонирование", "Cloning"),
   design: tr("Дизайн голоса", "Voice design"),
   builtin: tr("Встроенные голоса", "Built-in voices"),
@@ -24,6 +33,7 @@ const labels = () => ({
 });
 function capabilities(c) {
   const p = itemProfile(c);
+  if (["asr","vad","s2s","diar","spk","vc","sep","restore","align"].includes(taskOf(c))) return [taskOf(c)];
   return [
     p.reference && "clone",
     p.design && "design",
@@ -31,6 +41,10 @@ function capabilities(c) {
     p.cues && "cues",
     p.style && "style",
   ].filter(Boolean);
+}
+function capabilityText(c) {
+  const features=capabilities(c).map(k=>labels()[k]);
+  return features.length?features.join(" · "):itemProfile(c).adapter==="plain"?tr("Один голос","Fixed voice"):"";
 }
 function repoLink(c) {
   const stat = statsOf(c),
@@ -54,9 +68,7 @@ function inspectCatalog(id) {
   const installed = modelInfo.items.find((i) => i.catalogId === id);
   modal(
     modelName(c),
-    `<small>${weight(packageSize(c))} · ${capabilities(c)
-      .map((k) => labels()[k])
-      .join(" · ")}</small>
+    `<small>${[weight(packageSize(c)),capabilityText(c)].filter(Boolean).join(" · ")}</small>
     ${catalogDetails(c)}
     ${
       installed
@@ -78,6 +90,12 @@ function inspectCatalog(id) {
   if ($("#inspectDownload"))
     $("#inspectDownload").disabled = !!modelInfo.pending || locked();
 }
+function packageDetails(c) {
+  if(!c?.assets?.length)return "";
+  const parts=[c,...c.assets];
+  return `<details class="packageFiles"><summary>${tr("Файлы комплекта","Package files")} · ${parts.length}</summary>
+    ${parts.map(part=>`<div class="row"><a target="_blank" rel="noopener noreferrer" href="${esc(part.url.replace("/resolve/","/blob/"))}">${esc(part.relativePath||part.name)} ↗</a><small>${weight(part.size)}</small></div>`).join("")}</details>`;
+}
 function catalogDetails(c) {
   const stat = statsOf(c),
     names = new Intl.DisplayNames([locale], { type: "language" });
@@ -85,13 +103,14 @@ function catalogDetails(c) {
     <small>${tr("Репозиторий весов · скачивания за месяц и лайки", "Weights repository · monthly downloads and likes")}</small>
     ${repoLink(c)}
     ${stat?.modified ? `<small>${tr("Обновлён", "Updated")} ${new Date(stat.modified).toLocaleDateString(locale)}</small>` : ""}
-    <a target="_blank" rel="noopener noreferrer" href="${c.url.replace("/resolve/", "/blob/")}">${esc(c.name)} ↗</a>
+    ${c.assets?.length?packageDetails(c):`<a target="_blank" rel="noopener noreferrer" href="${c.url.replace("/resolve/", "/blob/")}">${esc(c.name)} ↗</a>`}
+    ${dependencyNotice(c)}
     ${itemProfile(c).original ? `<a target="_blank" rel="noopener noreferrer" href="${itemProfile(c).original}${c.variant}">${tr("Исходная модель", "Original model")} ↗</a>` : ""}
-    <details><summary>${tr("Языки", "Languages")} · ${langsOf(c).length}</summary>
+    ${itemProfile(c).languageAgnostic?`<small>${tr("Выбор языка не требуется", "No language selection required")}</small>`:`<details><summary>${tr("Языки", "Languages")} · ${langsOf(c).length}</summary>
       ${langsOf(c)
         .map((k) => names.of(k))
         .sort((a, b) => a.localeCompare(b, locale))
-        .join(", ")}</details>
+        .join(", ")}</details>`}
   </div>`;
 }
 function catalogView() {
@@ -120,7 +139,7 @@ function fillLanguages() {
   const el = $('[data-filter="lang"]');
   if (!el || !directoryData) return;
   const names = new Intl.DisplayNames([locale], { type: "language" });
-  const codes = [...new Set(allProfiles.flatMap((p) => p.languages))];
+  const codes = [...new Set(Object.values(ttsProfiles).flatMap((p) => p.languages))];
   el.length = 1;
   for (const k of codes.sort((a, b) =>
     names.of(a).localeCompare(names.of(b), locale),
@@ -190,6 +209,7 @@ function filterModels() {
     .split(/[\s._-]+/)
     .filter(Boolean);
   for (const c of modelInfo.catalog) {
+    if (modelTaskFilter && taskOf(c) !== modelTaskFilter) continue;
     const key = itemProfile(c).key,
       features = capabilities(c);
     if (filters.lang && directoryData && !langsOf(c).includes(filters.lang))
@@ -231,15 +251,15 @@ function filterModels() {
   root.innerHTML =
     rows
       .map(({ key, choices, selected: c }) => {
-        const installed = modelInfo.items.some((i) => i.catalogId === c.id);
+        const copies=modelInfo.items.filter(i=>i.catalogId===c.id),installed=copies.length>0;
+        const invalid=installed&&copies.every(i=>i.integrity==="invalid");
+        const found=installed&&copies.every(i=>i.discovered&&i.integrity!=="verified"),hint=invalid?copies[0]:found?copies.find(i=>i.integrity!=="invalid"):null;
         return `<div class="mmItem row" data-family="${c.family}">
       <div class="grow"><button class="catalogTitle" onclick="inspectCatalog('${c.id}')"><strong>${esc(modelTitle(c))}</strong>${icon("chevron-right")}</button>
-        <small>${capabilities(c)
-          .map((k) => fields[k])
-          .join(" · ")}</small>${repoLink(c)}</div>
+        ${capabilityText(c)?`<small>${capabilityText(c)}</small>`:""}${dependencyBadge(c)}${hint?integrityBadge(hint):""}${repoLink(c)}</div>
       <select aria-label="${esc(modelTitle(c))}" data-version="${key}">
-        ${choices.map((v) => `<option value="${v.id}" ${v === c ? "selected" : ""}>${esc(v.quant)} · ${weight(v.size)}</option>`).join("")}</select>
-      <button class="outline" ${!installed && (locked() || modelInfo.pending) ? "disabled" : ""} onclick="${installed ? "openModels('installed')" : "modelPath('" + c.id + "')"}">${installed ? tr("Установлено", "Installed") : tr("Скачать", "Download")}</button>
+        ${choices.map((v) => `<option value="${v.id}" ${v === c ? "selected" : ""}>${esc(v.quant)} · ${weight(packageSize(v))}</option>`).join("")}</select>
+      <button class="outline" ${!installed && (locked() || modelInfo.pending) ? "disabled" : ""} onclick="${installed ? "openModels('installed')" : "modelPath('" + c.id + "')"}">${installed ? found?tr("Найдена","Found"):tr("Установлено", "Installed") : tr("Скачать", "Download")}</button>
     </div>`;
       })
       .join("") ||

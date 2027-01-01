@@ -1,0 +1,19 @@
+{
+  "family": "soprano_tts",
+  "name": "Soprano 1.1",
+  "languages": [
+    "en"
+  ],
+  "adapter": "plain",
+  "perLine": true,
+  "samplingInOptions": true,
+  "parameters": {
+    "temperature": {
+      "default": 0.3,
+      "min": 0.01
+    },
+    "top_p": {
+      "default": 0.95
+    }
+  }
+}

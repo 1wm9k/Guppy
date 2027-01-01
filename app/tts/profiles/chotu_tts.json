@@ -1,0 +1,79 @@
+{
+  "family": "chotu_tts",
+  "name": "Chotu-TTS",
+  "detector": "pinned-artifact",
+  "languages": [
+    "en"
+  ],
+  "adapter": "builtin",
+  "backend": "cpu",
+  "dependency": "espeak",
+  "seedControl": false,
+  "perLine": true,
+  "voiceField": "voice",
+  "samplingInOptions": true,
+  "defaultSpeaker": "chotu_af_heart",
+  "alternate": "chotu_bm_lewis",
+  "speakers": {
+    "chotu_af_heart": {
+      "name": "Heart",
+      "voiceId": "af_heart",
+      "language": "en-US",
+      "hue": 0,
+      "preview": false
+    },
+    "chotu_af_bella": {
+      "name": "Bella",
+      "voiceId": "af_bella",
+      "language": "en-US",
+      "hue": 137,
+      "preview": false
+    },
+    "chotu_af_nicole": {
+      "name": "Nicole",
+      "voiceId": "af_nicole",
+      "language": "en-US",
+      "hue": 274,
+      "preview": false
+    },
+    "chotu_am_adam": {
+      "name": "Adam",
+      "voiceId": "am_adam",
+      "language": "en-US",
+      "hue": 51,
+      "preview": false
+    },
+    "chotu_am_fenrir": {
+      "name": "Fenrir",
+      "voiceId": "am_fenrir",
+      "language": "en-US",
+      "hue": 188,
+      "preview": false
+    },
+    "chotu_am_michael": {
+      "name": "Michael",
+      "voiceId": "am_michael",
+      "language": "en-US",
+      "hue": 325,
+      "preview": false
+    },
+    "chotu_bf_emma": {
+      "name": "Emma",
+      "voiceId": "bf_emma",
+      "language": "en-GB",
+      "hue": 102,
+      "preview": false
+    },
+    "chotu_bm_lewis": {
+      "name": "Lewis",
+      "voiceId": "bm_lewis",
+      "language": "en-GB",
+      "hue": 239,
+      "preview": false
+    }
+  },
+  "parameters": {},
+  "variants": {
+    "v0.3": {}
+  }
+}

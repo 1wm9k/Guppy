@@ -1,0 +1,63 @@
+{
+  "family": "m5_tts",
+  "name": "M5-TTS 50M",
+  "detector": "m5",
+  "perLine": true,
+  "samplingInOptions": true,
+  "languages": [
+    "zh",
+    "yue",
+    "zh-Sichuan",
+    "en",
+    "de",
+    "fr",
+    "ja",
+    "ko"
+  ],
+  "parameters": {
+    "language": {
+      "type": "select",
+      "label": [
+        "Язык речи",
+        "Speech language"
+      ],
+      "choices": "supported",
+      "default": "en",
+      "labels": {
+        "zh-Sichuan": [
+          "Сычуаньский (китайский)",
+          "Sichuanese (Chinese)"
+        ]
+      }
+    },
+    "temperature": {
+      "default": 0.9,
+      "min": 0.001
+    },
+    "top_k": {
+      "default": 10,
+      "max": 2051,
+      "hint": [
+        "Число вариантов для выбора токена.",
+        "Number of candidate tokens."
+      ]
+    },
+    "max_tokens": {
+      "default": 500,
+      "max": 2000,
+      "hint": [
+        "12,5 аудиокадра — одна секунда речи.",
+        "12.5 audio frames represent one second."
+      ]
+    }
+  },
+  "variants": {
+    "VoiceClone": {
+      "adapter": "reference",
+      "reference": "required"
+    },
+    "CustomVoice": {
+      "adapter": "plain"
+    }
+  }
+}

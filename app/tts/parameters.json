@@ -102,5 +102,32 @@
       "Maximum per chunk at about 21.5 frames per second. Low values may cut speech short. Context limits apply."
     ],
     "type": "integer"
+  },
+  "x_vector_only_mode": {
+    "type": "boolean",
+    "label": ["Режим клонирования", "Clone mode"],
+    "hint": [
+      "Только WAV: тембр из аудио. ICL: WAV и точная расшифровка.",
+      "WAV only: speaker embedding from audio. ICL: WAV and exact transcript."
+    ],
+    "default": false
+  },
+  "ultimate_clone": {
+    "type": "boolean",
+    "label": ["Режим клонирования", "Clone mode"],
+    "hint": [
+      "Обычный режим использует WAV и поддерживает стиль. Ultimate Clone требует точную расшифровку записи, без стиля на этой реплике.",
+      "Ordinary cloning uses WAV and supports style. Ultimate Clone needs an exact transcript, without style on the reference line."
+    ],
+    "default": false
+  },
+  "cross_lingual": {
+    "type": "boolean",
+    "label": ["Режим клонирования", "Clone mode"],
+    "hint": [
+      "Zero-shot: WAV и точная расшифровка. Cross-lingual: только WAV. Стиль в реплике использует отдельный режим инструкций.",
+      "Zero-shot: WAV and exact transcript. Cross-lingual: WAV only. A line with style uses the separate instruction template."
+    ],
+    "default": false
   }
 }

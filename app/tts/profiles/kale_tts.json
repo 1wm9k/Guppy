@@ -1,0 +1,95 @@
+{
+  "family": "kale_tts",
+  "name": "Kale-TTS 1",
+  "detector": "pinned-artifact",
+  "languages": [
+    "en"
+  ],
+  "adapter": "builtin",
+  "dependency": "espeak",
+  "perLine": true,
+  "voiceField": "voice",
+  "samplingInOptions": true,
+  "defaultSpeaker": "kale_kenzie",
+  "alternate": "kale_jack",
+  "speakers": {
+    "kale_kenzie": {
+      "name": "Kenzie",
+      "voiceId": "kenzie",
+      "language": "en-US",
+      "hue": 0,
+      "preview": false
+    },
+    "kale_simone": {
+      "name": "Simone",
+      "voiceId": "simone",
+      "language": "en-US",
+      "hue": 137,
+      "preview": false
+    },
+    "kale_amy": {
+      "name": "Amy",
+      "voiceId": "amy",
+      "language": "en-GB",
+      "hue": 274,
+      "preview": false
+    },
+    "kale_frankie": {
+      "name": "Frankie",
+      "voiceId": "frankie",
+      "language": "en-US",
+      "hue": 51,
+      "preview": false
+    },
+    "kale_darlene": {
+      "name": "Darlene",
+      "voiceId": "darlene",
+      "language": "en-US",
+      "hue": 188,
+      "preview": false
+    },
+    "kale_owen": {
+      "name": "Owen",
+      "voiceId": "owen",
+      "language": "en-US",
+      "hue": 325,
+      "preview": false
+    },
+    "kale_toby": {
+      "name": "Toby",
+      "voiceId": "toby",
+      "language": "en-US",
+      "hue": 102,
+      "preview": false
+    },
+    "kale_jack": {
+      "name": "Jack",
+      "voiceId": "jack",
+      "language": "en-GB",
+      "hue": 239,
+      "preview": false
+    },
+    "kale_earl": {
+      "name": "Earl",
+      "voiceId": "earl",
+      "language": "en-US",
+      "hue": 16,
+      "preview": false
+    },
+    "kale_magnus": {
+      "name": "Magnus",
+      "voiceId": "magnus",
+      "language": "en-US",
+      "hue": 153,
+      "preview": false
+    }
+  },
+  "parameters": {
+    "synthesisSpeed": {
+      "default": 1
+    }
+  },
+  "variants": {
+    "Nano": {}
+  }
+}

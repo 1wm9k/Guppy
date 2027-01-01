@@ -17,6 +17,7 @@
   "perLine": true,
   "samplingInOptions": true,
   "reference": "required",
+  "cosyCrossClone": true,
   "style": true,
   "loraOption": "cosyvoice3.lora",
   "parameters": {

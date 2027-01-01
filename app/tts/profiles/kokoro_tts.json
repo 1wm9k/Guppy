@@ -1,0 +1,426 @@
+{
+  "family": "kokoro_tts",
+  "name": "Kokoro",
+  "detector": "pinned-artifact",
+  "languages": [
+    "en",
+    "es",
+    "fr",
+    "hi",
+    "it",
+    "pt",
+    "zh"
+  ],
+  "adapter": "builtin",
+  "dependency": "espeak",
+  "dependencyGroup": "kokoro",
+  "perLine": true,
+  "voiceField": "voice",
+  "samplingInOptions": true,
+  "defaultSpeaker": "kokoro_af_heart",
+  "alternate": "kokoro_am_michael",
+  "speakers": {
+    "kokoro_af_alloy": {
+      "name": "Alloy",
+      "voiceId": "af_alloy",
+      "language": "en-US",
+      "female": true,
+      "hue": 0,
+      "preview": false
+    },
+    "kokoro_af_aoede": {
+      "name": "Aoede",
+      "voiceId": "af_aoede",
+      "language": "en-US",
+      "female": true,
+      "hue": 137,
+      "preview": false
+    },
+    "kokoro_af_bella": {
+      "name": "Bella",
+      "voiceId": "af_bella",
+      "language": "en-US",
+      "female": true,
+      "hue": 274,
+      "preview": false
+    },
+    "kokoro_af_heart": {
+      "name": "Heart",
+      "voiceId": "af_heart",
+      "language": "en-US",
+      "female": true,
+      "hue": 51,
+      "preview": false
+    },
+    "kokoro_af_jessica": {
+      "name": "Jessica",
+      "voiceId": "af_jessica",
+      "language": "en-US",
+      "female": true,
+      "hue": 188,
+      "preview": false
+    },
+    "kokoro_af_kore": {
+      "name": "Kore",
+      "voiceId": "af_kore",
+      "language": "en-US",
+      "female": true,
+      "hue": 325,
+      "preview": false
+    },
+    "kokoro_af_nicole": {
+      "name": "Nicole",
+      "voiceId": "af_nicole",
+      "language": "en-US",
+      "female": true,
+      "hue": 102,
+      "preview": false
+    },
+    "kokoro_af_nova": {
+      "name": "Nova",
+      "voiceId": "af_nova",
+      "language": "en-US",
+      "female": true,
+      "hue": 239,
+      "preview": false
+    },
+    "kokoro_af_river": {
+      "name": "River",
+      "voiceId": "af_river",
+      "language": "en-US",
+      "female": true,
+      "hue": 16,
+      "preview": false
+    },
+    "kokoro_af_sarah": {
+      "name": "Sarah",
+      "voiceId": "af_sarah",
+      "language": "en-US",
+      "female": true,
+      "hue": 153,
+      "preview": false
+    },
+    "kokoro_af_sky": {
+      "name": "Sky",
+      "voiceId": "af_sky",
+      "language": "en-US",
+      "female": true,
+      "hue": 290,
+      "preview": false
+    },
+    "kokoro_am_adam": {
+      "name": "Adam",
+      "voiceId": "am_adam",
+      "language": "en-US",
+      "female": false,
+      "hue": 67,
+      "preview": false
+    },
+    "kokoro_am_echo": {
+      "name": "Echo",
+      "voiceId": "am_echo",
+      "language": "en-US",
+      "female": false,
+      "hue": 204,
+      "preview": false
+    },
+    "kokoro_am_eric": {
+      "name": "Eric",
+      "voiceId": "am_eric",
+      "language": "en-US",
+      "female": false,
+      "hue": 341,
+      "preview": false
+    },
+    "kokoro_am_fenrir": {
+      "name": "Fenrir",
+      "voiceId": "am_fenrir",
+      "language": "en-US",
+      "female": false,
+      "hue": 118,
+      "preview": false
+    },
+    "kokoro_am_liam": {
+      "name": "Liam",
+      "voiceId": "am_liam",
+      "language": "en-US",
+      "female": false,
+      "hue": 255,
+      "preview": false
+    },
+    "kokoro_am_michael": {
+      "name": "Michael",
+      "voiceId": "am_michael",
+      "language": "en-US",
+      "female": false,
+      "hue": 32,
+      "preview": false
+    },
+    "kokoro_am_onyx": {
+      "name": "Onyx",
+      "voiceId": "am_onyx",
+      "language": "en-US",
+      "female": false,
+      "hue": 169,
+      "preview": false
+    },
+    "kokoro_am_puck": {
+      "name": "Puck",
+      "voiceId": "am_puck",
+      "language": "en-US",
+      "female": false,
+      "hue": 306,
+      "preview": false
+    },
+    "kokoro_am_santa": {
+      "name": "Santa",
+      "voiceId": "am_santa",
+      "language": "en-US",
+      "female": false,
+      "hue": 83,
+      "preview": false
+    },
+    "kokoro_bf_alice": {
+      "name": "Alice",
+      "voiceId": "bf_alice",
+      "language": "en-GB",
+      "female": true,
+      "hue": 220,
+      "preview": false
+    },
+    "kokoro_bf_emma": {
+      "name": "Emma",
+      "voiceId": "bf_emma",
+      "language": "en-GB",
+      "female": true,
+      "hue": 357,
+      "preview": false
+    },
+    "kokoro_bf_isabella": {
+      "name": "Isabella",
+      "voiceId": "bf_isabella",
+      "language": "en-GB",
+      "female": true,
+      "hue": 134,
+      "preview": false
+    },
+    "kokoro_bf_lily": {
+      "name": "Lily",
+      "voiceId": "bf_lily",
+      "language": "en-GB",
+      "female": true,
+      "hue": 271,
+      "preview": false
+    },
+    "kokoro_bm_daniel": {
+      "name": "Daniel",
+      "voiceId": "bm_daniel",
+      "language": "en-GB",
+      "female": false,
+      "hue": 48,
+      "preview": false
+    },
+    "kokoro_bm_fable": {
+      "name": "Fable",
+      "voiceId": "bm_fable",
+      "language": "en-GB",
+      "female": false,
+      "hue": 185,
+      "preview": false
+    },
+    "kokoro_bm_george": {
+      "name": "George",
+      "voiceId": "bm_george",
+      "language": "en-GB",
+      "female": false,
+      "hue": 322,
+      "preview": false
+    },
+    "kokoro_bm_lewis": {
+      "name": "Lewis",
+      "voiceId": "bm_lewis",
+      "language": "en-GB",
+      "female": false,
+      "hue": 99,
+      "preview": false
+    },
+    "kokoro_ef_dora": {
+      "name": "Dora",
+      "voiceId": "ef_dora",
+      "language": "es",
+      "female": true,
+      "hue": 236,
+      "preview": false
+    },
+    "kokoro_em_alex": {
+      "name": "Alex",
+      "voiceId": "em_alex",
+      "language": "es",
+      "female": false,
+      "hue": 13,
+      "preview": false
+    },
+    "kokoro_em_santa": {
+      "name": "Santa",
+      "voiceId": "em_santa",
+      "language": "es",
+      "female": false,
+      "hue": 150,
+      "preview": false
+    },
+    "kokoro_ff_siwis": {
+      "name": "Siwis",
+      "voiceId": "ff_siwis",
+      "language": "fr-FR",
+      "female": true,
+      "hue": 287,
+      "preview": false
+    },
+    "kokoro_hf_alpha": {
+      "name": "Alpha",
+      "voiceId": "hf_alpha",
+      "language": "hi",
+      "female": true,
+      "hue": 64,
+      "preview": false
+    },
+    "kokoro_hf_beta": {
+      "name": "Beta",
+      "voiceId": "hf_beta",
+      "language": "hi",
+      "female": true,
+      "hue": 201,
+      "preview": false
+    },
+    "kokoro_hm_omega": {
+      "name": "Omega",
+      "voiceId": "hm_omega",
+      "language": "hi",
+      "female": false,
+      "hue": 338,
+      "preview": false
+    },
+    "kokoro_hm_psi": {
+      "name": "Psi",
+      "voiceId": "hm_psi",
+      "language": "hi",
+      "female": false,
+      "hue": 115,
+      "preview": false
+    },
+    "kokoro_if_sara": {
+      "name": "Sara",
+      "voiceId": "if_sara",
+      "language": "it",
+      "female": true,
+      "hue": 252,
+      "preview": false
+    },
+    "kokoro_im_nicola": {
+      "name": "Nicola",
+      "voiceId": "im_nicola",
+      "language": "it",
+      "female": false,
+      "hue": 29,
+      "preview": false
+    },
+    "kokoro_pf_dora": {
+      "name": "Dora",
+      "voiceId": "pf_dora",
+      "language": "pt-BR",
+      "female": true,
+      "hue": 166,
+      "preview": false
+    },
+    "kokoro_pm_alex": {
+      "name": "Alex",
+      "voiceId": "pm_alex",
+      "language": "pt-BR",
+      "female": false,
+      "hue": 303,
+      "preview": false
+    },
+    "kokoro_pm_santa": {
+      "name": "Santa",
+      "voiceId": "pm_santa",
+      "language": "pt-BR",
+      "female": false,
+      "hue": 80,
+      "preview": false
+    },
+    "kokoro_zf_xiaobei": {
+      "name": "Xiaobei",
+      "voiceId": "zf_xiaobei",
+      "language": "zh",
+      "female": true,
+      "hue": 217,
+      "preview": false
+    },
+    "kokoro_zf_xiaoni": {
+      "name": "Xiaoni",
+      "voiceId": "zf_xiaoni",
+      "language": "zh",
+      "female": true,
+      "hue": 354,
+      "preview": false
+    },
+    "kokoro_zf_xiaoxiao": {
+      "name": "Xiaoxiao",
+      "voiceId": "zf_xiaoxiao",
+      "language": "zh",
+      "female": true,
+      "hue": 131,
+      "preview": false
+    },
+    "kokoro_zf_xiaoyi": {
+      "name": "Xiaoyi",
+      "voiceId": "zf_xiaoyi",
+      "language": "zh",
+      "female": true,
+      "hue": 268,
+      "preview": false
+    },
+    "kokoro_zm_yunjian": {
+      "name": "Yunjian",
+      "voiceId": "zm_yunjian",
+      "language": "zh",
+      "female": false,
+      "hue": 45,
+      "preview": false
+    },
+    "kokoro_zm_yunxi": {
+      "name": "Yunxi",
+      "voiceId": "zm_yunxi",
+      "language": "zh",
+      "female": false,
+      "hue": 182,
+      "preview": false
+    },
+    "kokoro_zm_yunxia": {
+      "name": "Yunxia",
+      "voiceId": "zm_yunxia",
+      "language": "zh",
+      "female": false,
+      "hue": 319,
+      "preview": false
+    },
+    "kokoro_zm_yunyang": {
+      "name": "Yunyang",
+      "voiceId": "zm_yunyang",
+      "language": "zh",
+      "female": false,
+      "hue": 96,
+      "preview": false
+    }
+  },
+  "parameters": {
+    "synthesisSpeed": {
+      "default": 1,
+      "min": 0.5,
+      "max": 2
+    }
+  },
+  "variants": {
+    "82M": {}
+  }
+}

@@ -1,0 +1,10 @@
+import {randomUUID} from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import {database} from "../../database.mjs";
+import {pcmWave} from "../../performance.mjs";
+import {createSeparationOutput} from "../../separation-output.mjs";
+const root=fs.realpathSync(process.argv[2]),store=database(root);fs.mkdirSync(path.join(root,"tool-outputs"),{recursive:true});
+const job={id:randomUUID(),ownerPid:process.pid,ownerToken:randomUUID(),state:"running",time:Date.now(),sourceId:randomUUID(),modelKey:"1234567890abcdef1234"};store.config("toolDraft:separation",{operation:"speech-separation",sourceId:job.sourceId,resultId:null,job,revision:randomUUID()});
+const receipts=[1,2].map(n=>createSeparationOutput(root,store,job,randomUUID(),pcmWave(Buffer.alloc(32000,n),16000)));
+console.log(JSON.stringify({job,ids:receipts.map(r=>r.id)}));setInterval(()=>{},1000);
